@@ -1,4 +1,5 @@
 #include "at.h"
+#include "applets/hello_keyboard.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -52,6 +53,42 @@ static bool equals_ignore_case(const char *left, const char *right) {
     ++right;
   }
   return *left == '\0' && *right == '\0';
+}
+
+static void handle_type(const char *command) {
+  const char *cursor = command + strlen("AT+TYPE=");
+  if (*cursor < '0' || *cursor > '9') {
+    report_error("INVALID_TYPE_ARGUMENTS");
+    return;
+  }
+
+  errno = 0;
+  char *end = NULL;
+  const unsigned long delay_ms = strtoul(cursor, &end, 10);
+  if (errno != 0 || end == cursor || delay_ms > UINT32_MAX ||
+      (*end != '\0' && *end != ',')) {
+    report_error("INVALID_TYPE_ARGUMENTS");
+    return;
+  }
+
+  const char *text = NULL;
+  if (*end == ',')
+    text = end + 1;
+
+  switch (hello_keyboard_schedule_type((uint32_t)delay_ms, text)) {
+  case HELLO_KEYBOARD_TYPE_OK:
+    write_text("\r\nOK\r\n");
+    break;
+  case HELLO_KEYBOARD_TYPE_NOT_AUTHENTICATED:
+    report_error("BLE_NOT_AUTHENTICATED");
+    break;
+  case HELLO_KEYBOARD_TYPE_BUSY:
+    report_error("TYPE_ALREADY_PENDING");
+    break;
+  case HELLO_KEYBOARD_TYPE_TASK_FAILED:
+    report_error("TYPE_TEXT_TOO_LONG_OR_TASK_FAILED");
+    break;
+  }
 }
 
 static void print_module_info(void) {
@@ -159,6 +196,9 @@ static void handle_gpio(const char *command) {
 }
 
 static void handle_command(void) {
+  char original[LINE_CAPACITY];
+  memcpy(original, line, line_length);
+  original[line_length] = '\0';
   for (size_t i = 0; i < line_length; ++i) {
     line[i] = (char)toupper((unsigned char)line[i]);
   }
@@ -173,6 +213,8 @@ static void handle_command(void) {
     write_text("\r\nOK\r\n");
     uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(1000));
     esp_restart();
+  } else if (strncmp(line, "AT+TYPE=", strlen("AT+TYPE=")) == 0) {
+    handle_type(original);
   } else if (strncmp(line, "AT+GPIO", strlen("AT+GPIO")) == 0) {
     handle_gpio(line);
   } else {

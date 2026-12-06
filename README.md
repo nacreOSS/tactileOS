@@ -27,6 +27,8 @@ GPIO1 (TX) and GPIO3 (RX).
 - `AT+GMR` reports chip, firmware, MAC, and flash information.
 - `AT+RST` or `AT-RST` reboots the module.
 - `AT+GPIO=<pin>,<0|1>` sets an allowed output pin.
+- `AT+TYPE=<wait_ms>[,<text>]` types text over BLE after the delay. If omitted,
+  the text defaults to `Hello World`.
 
 Commands are case insensitive. GPIO output is restricted to GPIO 2, 4, 13, 14,
 16-19, 21-23, 25-27, and 32-33 to avoid WROOM flash, UART, input-only, and
@@ -34,5 +36,8 @@ other reserved pins.
 
 ## BLE keyboard applet
 
-The device advertises as `tactileOS Keyboard`. Pair and connect from a host.
-Disconnecting makes it advertise again.
+The device advertises as `tactileOS Keyboard`. Pair and connect from a host,
+then send `AT+TYPE=5000` to type `Hello World` after five seconds. To override
+the text, send for example `AT+TYPE=1000,Hello from tactileOS`. Supported text
+uses standard US keyboard characters (letters, digits, punctuation, and spaces).
+Disconnecting makes the device advertise again.
