@@ -1,0 +1,33 @@
+# tactileOS
+
+tactileOS is an ESP-IDF firmware for the ESP32-WROOM module. The command
+interface and applets are written in C and run under ESP-IDF's FreeRTOS runtime.
+BLE keyboard support uses Espressif's `esp_hid` component and Bluedroid.
+
+## Build and flash
+
+Install ESP-IDF 6.1 with the ESP32 toolchain, then source its `export.sh`:
+
+```sh
+. "$HOME/esp/esp-idf/export.sh"
+idf.py set-target esp32
+idf.py build
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+Replace `/dev/ttyUSB0` with the serial port for the board. The build uses the
+4 MB flash layout selected in `sdkconfig.defaults`.
+
+## Serial commands
+
+UART0 uses 115200 baud, 8 data bits, no parity, and one stop bit. Its pins are
+GPIO1 (TX) and GPIO3 (RX).
+
+- `AT` replies `OK`.
+- `AT+GMR` reports chip, firmware, MAC, and flash information.
+- `AT+RST` or `AT-RST` reboots the module.
+- `AT+GPIO=<pin>,<0|1>` sets an allowed output pin.
+
+Commands are case insensitive. GPIO output is restricted to GPIO 2, 4, 13, 14,
+16-19, 21-23, 25-27, and 32-33 to avoid WROOM flash, UART, input-only, and
+other reserved pins.
