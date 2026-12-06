@@ -23,13 +23,14 @@
 #define JOYSTICK_Y_CHANNEL ADC_CHANNEL_7 // GPIO35, ADC1
 #define JOYSTICK_BUTTON_GPIO GPIO_NUM_39
 #define JOYSTICK_CENTER 2048
-#define JOYSTICK_DEADZONE 300
+#define JOYSTICK_DEADZONE 450
 #define JOYSTICK_MAX_STEP 8
 
 static esp_hidd_dev_t *hid_device;
 static adc_oneshot_unit_handle_t adc_handle;
 static TaskHandle_t mouse_task_handle;
 static volatile bool mouse_enabled = true;
+static volatile bool mouse_log_enabled = true;
 
 static const uint8_t mouse_report_map[] = {
     0x05, 0x01,       // Usage Page (Generic Desktop)
@@ -162,15 +163,15 @@ static void mouse_task(void *argument) {
     const esp_err_t y_result =
         adc_oneshot_read(adc_handle, JOYSTICK_Y_CHANNEL, &raw_y);
     if (x_result == ESP_OK && y_result == ESP_OK) {
-      if (raw_x != previous_x || raw_y != previous_y) {
+      if (mouse_log_enabled && (raw_x != previous_x || raw_y != previous_y)) {
         char position[32];
         const int length = snprintf(position, sizeof(position), "(%d, %d)\r\n",
                                     raw_x, raw_y);
         if (length > 0 && (size_t)length < sizeof(position))
           at_write_unsolicited(position);
-        previous_x = raw_x;
-        previous_y = raw_y;
       }
+      previous_x = raw_x;
+      previous_y = raw_y;
 
       if (mouse_enabled && tactile_bluetooth_is_authenticated()) {
         const bool left_button = gpio_get_level(JOYSTICK_BUTTON_GPIO) == 0;
@@ -192,6 +193,18 @@ static void handle_mouse_command(const char *arguments) {
     at_respond_ok();
   } else {
     at_respond_error("INVALID_MOUSE_ARGUMENT");
+  }
+}
+
+static void handle_mouse_log_command(const char *arguments) {
+  if (strcmp(arguments, "0") == 0) {
+    mouse_log_enabled = false;
+    at_respond_ok();
+  } else if (strcmp(arguments, "1") == 0) {
+    mouse_log_enabled = true;
+    at_respond_ok();
+  } else {
+    at_respond_error("INVALID_MOUSELOG_ARGUMENT");
   }
 }
 
@@ -228,6 +241,9 @@ static void hid_callback(void *handler_args, esp_event_base_t base, int32_t id,
 
 static esp_err_t joystick_mouse_start(void) {
   esp_err_t result = at_register_command("MOUSE", handle_mouse_command);
+  if (result != ESP_OK)
+    return result;
+  result = at_register_command("MOUSELOG", handle_mouse_log_command);
   if (result != ESP_OK)
     return result;
   result = initialize_joystick();

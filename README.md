@@ -69,4 +69,7 @@ joystick Y to GPIO35, and the active-low switch to GPIO39. GPIO39 has no
 internal pull-up, so provide an external pull-up to 3.3 V; connect joystick
 ground to board ground and power the joystick from 3.3 V. After pairing, the
 stick moves the pointer and its switch clicks the left mouse button. `AT+MOUSE=1`
-enables reports and `AT+MOUSE=0` pauses them.
+enables reports and `AT+MOUSE=0` pauses them. Position changes are printed as
+`(x, y)`; use `AT+MOUSELOG=1` to enable logging or `AT+MOUSELOG=0` to disable it.
+Mouse movement has a 450-count ADC deadzone around the 2048 center to reduce
+drift.
