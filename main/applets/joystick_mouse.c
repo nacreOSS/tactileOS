@@ -176,7 +176,7 @@ static void mouse_task(void *argument) {
       if (mouse_enabled && tactile_bluetooth_is_authenticated()) {
         const bool left_button = gpio_get_level(JOYSTICK_BUTTON_GPIO) == 0;
         send_mouse_report(left_button, axis_to_step(raw_x),
-                          axis_to_step(raw_y));
+                          (int8_t)-axis_to_step(raw_y));
       }
     }
     vTaskDelay(pdMS_TO_TICKS(20));
