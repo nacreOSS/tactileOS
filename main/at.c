@@ -58,6 +58,11 @@ void at_respond_ok(void) { write_text("\r\nOK\r\n"); }
 
 void at_respond_error(const char *kind) { report_error(kind); }
 
+void at_write_unsolicited(const char *text) {
+  if (text != NULL)
+    write_text(text);
+}
+
 esp_err_t at_register_command(const char *name,
                               at_extension_handler_t handler) {
   if (name == NULL || handler == NULL || name[0] == '\0')

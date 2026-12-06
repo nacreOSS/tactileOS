@@ -1,6 +1,7 @@
 #include "joystick_mouse.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -151,17 +152,28 @@ static void send_mouse_report(bool left_button, int8_t x, int8_t y) {
 
 static void mouse_task(void *argument) {
   (void)argument;
+  int previous_x = -1;
+  int previous_y = -1;
   for (;;) {
-    if (mouse_enabled && tactile_bluetooth_is_authenticated()) {
-      int raw_x = JOYSTICK_CENTER;
-      int raw_y = JOYSTICK_CENTER;
-      const esp_err_t x_result =
-          adc_oneshot_read(adc_handle, JOYSTICK_X_CHANNEL, &raw_x);
-      const esp_err_t y_result =
-          adc_oneshot_read(adc_handle, JOYSTICK_Y_CHANNEL, &raw_y);
-      if (x_result == ESP_OK && y_result == ESP_OK) {
-        const bool left_button =
-            gpio_get_level(JOYSTICK_BUTTON_GPIO) == 0;
+    int raw_x = JOYSTICK_CENTER;
+    int raw_y = JOYSTICK_CENTER;
+    const esp_err_t x_result =
+        adc_oneshot_read(adc_handle, JOYSTICK_X_CHANNEL, &raw_x);
+    const esp_err_t y_result =
+        adc_oneshot_read(adc_handle, JOYSTICK_Y_CHANNEL, &raw_y);
+    if (x_result == ESP_OK && y_result == ESP_OK) {
+      if (raw_x != previous_x || raw_y != previous_y) {
+        char position[32];
+        const int length = snprintf(position, sizeof(position), "(%d, %d)\r\n",
+                                    raw_x, raw_y);
+        if (length > 0 && (size_t)length < sizeof(position))
+          at_write_unsolicited(position);
+        previous_x = raw_x;
+        previous_y = raw_y;
+      }
+
+      if (mouse_enabled && tactile_bluetooth_is_authenticated()) {
+        const bool left_button = gpio_get_level(JOYSTICK_BUTTON_GPIO) == 0;
         send_mouse_report(left_button, axis_to_step(raw_x),
                           axis_to_step(raw_y));
       }
