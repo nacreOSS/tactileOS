@@ -1,3 +1,4 @@
+#include "applets/hello_keyboard.h"
 #include "at.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -54,6 +55,7 @@ void app_main(void) {
   init_gpio_outputs();
   init_uart();
   at_init();
+  hello_keyboard_init();
 
   uint8_t byte;
   for (;;) {

@@ -31,3 +31,8 @@ GPIO1 (TX) and GPIO3 (RX).
 Commands are case insensitive. GPIO output is restricted to GPIO 2, 4, 13, 14,
 16-19, 21-23, 25-27, and 32-33 to avoid WROOM flash, UART, input-only, and
 other reserved pins.
+
+## BLE keyboard applet
+
+The device advertises as `tactileOS Keyboard`. Pair and connect from a host.
+Disconnecting makes it advertise again.
