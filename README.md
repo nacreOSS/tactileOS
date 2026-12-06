@@ -17,7 +17,8 @@ main.c
  ├─ bluetooth.c   shared Bluedroid, security, advertising, and link state
  └─ applets.c     starts the selected applet
       ├─ hello_keyboard.c  BLE keyboard and AT+TYPE
-      └─ joystick_mouse.c BLE mouse and AT+MOUSE / AT+MOUSELOG
+      ├─ joystick_mouse.c BLE mouse and AT+MOUSE / AT+MOUSELOG
+      └─ led_blinker.c    GPIO2 LED and AT+LED / AT+LEDDELAY
 ```
 
 An applet implements the `tactile_applet_t` start interface. At startup,
@@ -46,3 +47,6 @@ idf.py -p /dev/ttyUSB0 flash monitor
   an optional active-low switch. GPIO39 requires an external pull-up. The
   `AT+MOUSE` command enables or pauses reports; `AT+MOUSELOG` toggles `(x, y)`
   position output. Mouse movement has a deadzone to limit drift.
+- **LED blinker:** Select it under `tactileOS` → Startup applet. `AT+LED=1`
+  enables the LED and `AT+LED=0` turns it off. `AT+LEDDELAY=<millis>` sets
+  the toggle interval while enabled; zero holds it on.

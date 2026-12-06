@@ -10,6 +10,9 @@
 #elif CONFIG_TACTILEOS_APPLET_JOYSTICK_MOUSE
 #include "applets/joystick_mouse.h"
 #define STARTUP_APPLET joystick_mouse_applet
+#elif CONFIG_TACTILEOS_APPLET_LED_BLINKER
+#include "applets/led_blinker.h"
+#define STARTUP_APPLET led_blinker_applet
 #else
 #error "Select a tactileOS startup applet"
 #endif

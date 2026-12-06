@@ -10,6 +10,9 @@ config TACTILEOS_APPLET_HELLO_KEYBOARD
 config TACTILEOS_APPLET_JOYSTICK_MOUSE
     bool "Joystick mouse"
 
+config TACTILEOS_APPLET_LED_BLINKER
+    bool "LED blinker"
+
 endchoice
 
 endmenu
