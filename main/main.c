@@ -1,5 +1,6 @@
-#include "applets/hello_keyboard.h"
+#include "applet.h"
 #include "at.h"
+#include "bluetooth.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_err.h"
@@ -55,7 +56,13 @@ void app_main(void) {
   init_gpio_outputs();
   init_uart();
   at_init();
-  hello_keyboard_init();
+  esp_err_t result = tactile_bluetooth_init();
+  if (result == ESP_OK) {
+    result = tactile_applets_start();
+  }
+  if (result != ESP_OK) {
+    ESP_LOGE(TAG, "Runtime startup failed: %s", esp_err_to_name(result));
+  }
 
   uint8_t byte;
   for (;;) {

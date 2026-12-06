@@ -2,7 +2,9 @@
 
 tactileOS is an ESP-IDF firmware for the ESP32-WROOM module. The command
 interface and applets are written in C and run under ESP-IDF's FreeRTOS runtime.
-BLE keyboard support uses Espressif's `esp_hid` component and Bluedroid.
+The Bluetooth runtime is part of tactileOS and uses Bluedroid; applets use its
+advertising, connection, and authentication APIs. The `hello_keyboard` applet
+uses Espressif's `esp_hid` component to provide a BLE keyboard example.
 
 ## Build and flash
 
@@ -41,3 +43,17 @@ then send `AT+TYPE=5000` to type `Hello World` after five seconds. To override
 the text, send for example `AT+TYPE=1000,Hello from tactileOS`. Supported text
 uses standard US keyboard characters (letters, digits, punctuation, and spaces).
 Disconnecting makes the device advertise again.
+
+## Firmware layout and applets
+
+- `main/bluetooth.c` owns Bluetooth controller and Bluedroid startup, pairing
+  security, advertising, and connection state.
+- `main/at.c` implements built-in AT commands and the extension command registry.
+- `main/applets.c` starts the applets included in the firmware.
+- `main/applets/hello_keyboard.c` is an example applet. It creates the HID
+  keyboard and registers `AT+TYPE` through `at_register_command()`.
+
+An applet implements a `tactile_applet_t` descriptor with a start function and
+adds that descriptor to the registry in `main/applets.c`. Applets can register
+commands by name; the AT handler receives the original text after `=` and can
+reply with `at_respond_ok()` or `at_respond_error()`.

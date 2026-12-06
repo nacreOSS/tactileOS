@@ -1,5 +1,4 @@
 #include "at.h"
-#include "applets/hello_keyboard.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -18,6 +17,13 @@
 
 #define UART_PORT UART_NUM_0
 #define LINE_CAPACITY 128
+#define MAX_EXTENSION_COMMANDS 8
+#define COMMAND_NAME_CAPACITY 16
+
+typedef struct {
+  char name[COMMAND_NAME_CAPACITY];
+  at_extension_handler_t handler;
+} extension_command_t;
 
 static const gpio_num_t supported_gpio[] = {
     GPIO_NUM_2,  GPIO_NUM_4,  GPIO_NUM_13, GPIO_NUM_14,
@@ -30,6 +36,10 @@ static char line[LINE_CAPACITY];
 static size_t line_length;
 static bool discard_until_end;
 static bool previous_was_cr;
+static extension_command_t extension_commands[MAX_EXTENSION_COMMANDS];
+static size_t extension_command_count;
+
+static bool equals_ignore_case(const char *left, const char *right);
 
 static void write_text(const char *text) {
   uart_write_bytes(UART_PORT, text, strlen(text));
@@ -44,6 +54,41 @@ static void report_error(const char *kind) {
   }
 }
 
+void at_respond_ok(void) { write_text("\r\nOK\r\n"); }
+
+void at_respond_error(const char *kind) { report_error(kind); }
+
+esp_err_t at_register_command(const char *name,
+                              at_extension_handler_t handler) {
+  if (name == NULL || handler == NULL || name[0] == '\0')
+    return ESP_ERR_INVALID_ARG;
+  const size_t name_length = strlen(name);
+  if (name_length >= COMMAND_NAME_CAPACITY)
+    return ESP_ERR_INVALID_SIZE;
+  if (extension_command_count >= MAX_EXTENSION_COMMANDS)
+    return ESP_ERR_NO_MEM;
+
+  for (size_t i = 0; i < name_length; ++i) {
+    const unsigned char ch = (unsigned char)name[i];
+    if (!isalnum(ch))
+      return ESP_ERR_INVALID_ARG;
+  }
+
+  for (size_t i = 0; i < extension_command_count; ++i) {
+    if (equals_ignore_case(name, extension_commands[i].name))
+      return ESP_ERR_INVALID_STATE;
+  }
+  if (equals_ignore_case(name, "AT") || equals_ignore_case(name, "GMR") ||
+      equals_ignore_case(name, "RST") || equals_ignore_case(name, "GPIO"))
+    return ESP_ERR_INVALID_STATE;
+
+  extension_command_t *entry = &extension_commands[extension_command_count++];
+  for (size_t i = 0; i <= name_length; ++i)
+    entry->name[i] = (char)toupper((unsigned char)name[i]);
+  entry->handler = handler;
+  return ESP_OK;
+}
+
 static bool equals_ignore_case(const char *left, const char *right) {
   while (*left && *right) {
     if (toupper((unsigned char)*left) != toupper((unsigned char)*right)) {
@@ -55,40 +100,23 @@ static bool equals_ignore_case(const char *left, const char *right) {
   return *left == '\0' && *right == '\0';
 }
 
-static void handle_type(const char *command) {
-  const char *cursor = command + strlen("AT+TYPE=");
-  if (*cursor < '0' || *cursor > '9') {
-    report_error("INVALID_TYPE_ARGUMENTS");
-    return;
-  }
+static void dispatch_extension(const char *command, const char *original) {
+  const char *name = command + 3;
+  const char *equals = strchr(name, '=');
+  const size_t name_length = equals != NULL ? (size_t)(equals - name)
+                                             : strlen(name);
+  const char *original_equals = strchr(original, '=');
+  const char *arguments = original_equals != NULL ? original_equals + 1 : "";
 
-  errno = 0;
-  char *end = NULL;
-  const unsigned long delay_ms = strtoul(cursor, &end, 10);
-  if (errno != 0 || end == cursor || delay_ms > UINT32_MAX ||
-      (*end != '\0' && *end != ',')) {
-    report_error("INVALID_TYPE_ARGUMENTS");
-    return;
+  for (size_t i = 0; i < extension_command_count; ++i) {
+    const extension_command_t *entry = &extension_commands[i];
+    if (strlen(entry->name) == name_length &&
+        strncmp(name, entry->name, name_length) == 0) {
+      entry->handler(arguments);
+      return;
+    }
   }
-
-  const char *text = NULL;
-  if (*end == ',')
-    text = end + 1;
-
-  switch (hello_keyboard_schedule_type((uint32_t)delay_ms, text)) {
-  case HELLO_KEYBOARD_TYPE_OK:
-    write_text("\r\nOK\r\n");
-    break;
-  case HELLO_KEYBOARD_TYPE_NOT_AUTHENTICATED:
-    report_error("BLE_NOT_AUTHENTICATED");
-    break;
-  case HELLO_KEYBOARD_TYPE_BUSY:
-    report_error("TYPE_ALREADY_PENDING");
-    break;
-  case HELLO_KEYBOARD_TYPE_TASK_FAILED:
-    report_error("TYPE_TEXT_TOO_LONG_OR_TASK_FAILED");
-    break;
-  }
+  report_error("UNKNOWN_COMMAND");
 }
 
 static void print_module_info(void) {
@@ -213,10 +241,10 @@ static void handle_command(void) {
     write_text("\r\nOK\r\n");
     uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(1000));
     esp_restart();
-  } else if (strncmp(line, "AT+TYPE=", strlen("AT+TYPE=")) == 0) {
-    handle_type(original);
   } else if (strncmp(line, "AT+GPIO", strlen("AT+GPIO")) == 0) {
     handle_gpio(line);
+  } else if (strncmp(line, "AT+", 3) == 0) {
+    dispatch_extension(line, original);
   } else {
     report_error("UNKNOWN_COMMAND");
   }
@@ -226,6 +254,7 @@ void at_init(void) {
   line_length = 0;
   discard_until_end = false;
   previous_was_cr = false;
+  extension_command_count = 0;
 }
 
 void at_receive_byte(uint8_t byte) {

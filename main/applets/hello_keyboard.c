@@ -1,29 +1,27 @@
 #include "hello_keyboard.h"
 
-#include <stdbool.h>
+#include <errno.h>
 #include <stddef.h>
 #include <inttypes.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
-#include "esp_bt.h"
-#include "esp_bt_main.h"
+#include "at.h"
+#include "bluetooth.h"
 #include "esp_err.h"
 #include "esp_event.h"
-#include "esp_gap_ble_api.h"
 #include "esp_hid_common.h"
 #include "esp_hidd.h"
 #include "esp_hidd_gatts.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "nvs_flash.h"
 
 #define TAG "hello_keyboard"
 
 static esp_hidd_dev_t *hid_device;
 static TaskHandle_t keyboard_task_handle;
-static bool host_authenticated;
 static uint32_t scheduled_delay_ms;
 static char scheduled_text[128];
 
@@ -63,90 +61,24 @@ static uint8_t scan_response_data[] = {
     'K', 'e', 'y', 'b', 'o', 'a', 'r', 'd',
 };
 
-static bool advertising_data_ready;
-static bool scan_response_data_ready;
-
-static esp_ble_adv_params_t advertising_parameters = {
-    .adv_int_min = 0x20,
-    .adv_int_max = 0x30,
-    .adv_type = ADV_TYPE_IND,
-    .own_addr_type = BLE_ADDR_TYPE_PUBLIC,
-    .channel_map = ADV_CHNL_ALL,
-    .adv_filter_policy = ADV_FILTER_ALLOW_SCAN_ANY_CON_ANY,
-};
-
-static void start_advertising(void) {
-  const esp_err_t result =
-      esp_ble_gap_start_advertising(&advertising_parameters);
-  if (result != ESP_OK) {
-    ESP_LOGE(TAG, "BLE advertising start failed: %s", esp_err_to_name(result));
-  }
-}
-
-static void gatts_callback(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_if,
-                           esp_ble_gatts_cb_param_t *param) {
-  if (event == ESP_GATTS_CONNECT_EVT) {
-    host_authenticated = false;
-    const esp_err_t result =
-        esp_ble_set_encryption(param->connect.remote_bda, ESP_BLE_SEC_ENCRYPT);
-    if (result != ESP_OK) {
-      ESP_LOGE(TAG, "BLE encryption request failed: %s",
-               esp_err_to_name(result));
-    } else {
-      ESP_LOGI(TAG, "Requested BLE link encryption");
-    }
-  }
-
-  esp_hidd_gatts_event_handler(event, gatts_if, param);
-}
-
-static void gap_callback(esp_gap_ble_cb_event_t event,
-                         esp_ble_gap_cb_param_t *param) {
+static void bluetooth_event_callback(tactile_bluetooth_event_t event) {
   switch (event) {
-  case ESP_GAP_BLE_ADV_DATA_RAW_SET_COMPLETE_EVT:
-    if (param->adv_data_raw_cmpl.status == ESP_BT_STATUS_SUCCESS) {
-      advertising_data_ready = true;
-    } else {
-      ESP_LOGE(TAG, "BLE advertising data setup failed: %d",
-               param->adv_data_raw_cmpl.status);
+  case TACTILE_BLUETOOTH_CONNECTED:
+    ESP_LOGI(TAG, "BLE host connected");
+    break;
+  case TACTILE_BLUETOOTH_DISCONNECTED:
+    ESP_LOGI(TAG, "BLE host disconnected");
+    if (keyboard_task_handle != NULL) {
+      vTaskDelete(keyboard_task_handle);
+      keyboard_task_handle = NULL;
     }
     break;
-  case ESP_GAP_BLE_SCAN_RSP_DATA_RAW_SET_COMPLETE_EVT:
-    if (param->scan_rsp_data_raw_cmpl.status == ESP_BT_STATUS_SUCCESS) {
-      scan_response_data_ready = true;
-    } else {
-      ESP_LOGE(TAG, "BLE scan response setup failed: %d",
-               param->scan_rsp_data_raw_cmpl.status);
-    }
+  case TACTILE_BLUETOOTH_AUTHENTICATED:
+    ESP_LOGI(TAG, "BLE host authenticated");
     break;
-  case ESP_GAP_BLE_ADV_START_COMPLETE_EVT:
-    if (param->adv_start_cmpl.status == ESP_BT_STATUS_SUCCESS) {
-      ESP_LOGI(TAG, "Advertising as tactileOS Keyboard");
-    } else {
-      ESP_LOGE(TAG, "BLE advertising start failed: %d",
-               param->adv_start_cmpl.status);
-    }
+  case TACTILE_BLUETOOTH_AUTHENTICATION_FAILED:
+    ESP_LOGE(TAG, "BLE host authentication failed");
     break;
-  case ESP_GAP_BLE_SEC_REQ_EVT:
-    esp_ble_gap_security_rsp(param->ble_security.ble_req.bd_addr, true);
-    break;
-  case ESP_GAP_BLE_AUTH_CMPL_EVT:
-    host_authenticated = param->ble_security.auth_cmpl.success;
-    if (host_authenticated) {
-      ESP_LOGI(TAG, "BLE pairing and encryption succeeded");
-    } else {
-      ESP_LOGE(TAG, "BLE pairing failed, reason=0x%x",
-               param->ble_security.auth_cmpl.fail_reason);
-    }
-    break;
-  default:
-    break;
-  }
-
-  if (advertising_data_ready && scan_response_data_ready) {
-    advertising_data_ready = false;
-    scan_response_data_ready = false;
-    start_advertising();
   }
 }
 
@@ -200,7 +132,8 @@ static uint8_t key_usage(char ch) {
 }
 
 static void send_character(char ch) {
-  if (!host_authenticated || !esp_hidd_dev_connected(hid_device))
+  if (!tactile_bluetooth_is_authenticated() ||
+      !esp_hidd_dev_connected(hid_device))
     return;
   const uint8_t usage = key_usage(ch);
   if (usage == 0 && ch != '\0') {
@@ -230,7 +163,8 @@ static void keyboard_task(void *arg) {
   vTaskDelay(pdMS_TO_TICKS(delay_ms));
   ESP_LOGI(TAG, "Typing requested text");
   for (size_t i = 0; text[i] != '\0'; ++i) {
-    if (!host_authenticated || !esp_hidd_dev_connected(hid_device))
+    if (!tactile_bluetooth_is_authenticated() ||
+        !esp_hidd_dev_connected(hid_device))
       break;
     send_character(text[i]);
   }
@@ -240,7 +174,8 @@ static void keyboard_task(void *arg) {
 
 hello_keyboard_type_result_t hello_keyboard_schedule_type(uint32_t delay_ms,
                                                           const char *text) {
-  if (!host_authenticated || !esp_hidd_dev_connected(hid_device))
+  if (!tactile_bluetooth_is_authenticated() ||
+      !esp_hidd_dev_connected(hid_device))
     return HELLO_KEYBOARD_TYPE_NOT_AUTHENTICATED;
   if (keyboard_task_handle != NULL)
     return HELLO_KEYBOARD_TYPE_BUSY;
@@ -260,6 +195,39 @@ hello_keyboard_type_result_t hello_keyboard_schedule_type(uint32_t delay_ms,
   return HELLO_KEYBOARD_TYPE_OK;
 }
 
+static void handle_type_command(const char *arguments) {
+  const char *cursor = arguments;
+  if (*cursor < '0' || *cursor > '9') {
+    at_respond_error("INVALID_TYPE_ARGUMENTS");
+    return;
+  }
+
+  errno = 0;
+  char *end = NULL;
+  const unsigned long delay_ms = strtoul(cursor, &end, 10);
+  if (errno != 0 || end == cursor || delay_ms > UINT32_MAX ||
+      (*end != '\0' && *end != ',')) {
+    at_respond_error("INVALID_TYPE_ARGUMENTS");
+    return;
+  }
+
+  const char *text = *end == ',' ? end + 1 : NULL;
+  switch (hello_keyboard_schedule_type((uint32_t)delay_ms, text)) {
+  case HELLO_KEYBOARD_TYPE_OK:
+    at_respond_ok();
+    break;
+  case HELLO_KEYBOARD_TYPE_NOT_AUTHENTICATED:
+    at_respond_error("BLE_NOT_AUTHENTICATED");
+    break;
+  case HELLO_KEYBOARD_TYPE_BUSY:
+    at_respond_error("TYPE_ALREADY_PENDING");
+    break;
+  case HELLO_KEYBOARD_TYPE_TASK_FAILED:
+    at_respond_error("TYPE_TEXT_TOO_LONG_OR_TASK_FAILED");
+    break;
+  }
+}
+
 static void hid_callback(void *handler_args, esp_event_base_t base, int32_t id,
                          void *event_data) {
   (void)handler_args;
@@ -270,18 +238,16 @@ static void hid_callback(void *handler_args, esp_event_base_t base, int32_t id,
   switch (event) {
   case ESP_HIDD_START_EVENT:
     ESP_LOGI(TAG, "BLE HID profile ready");
-    break;
-  case ESP_HIDD_CONNECT_EVENT:
-    ESP_LOGI(TAG, "BLE host connected");
-    break;
-  case ESP_HIDD_DISCONNECT_EVENT:
-    ESP_LOGI(TAG, "BLE host disconnected");
-    host_authenticated = false;
-    if (keyboard_task_handle != NULL) {
-      vTaskDelete(keyboard_task_handle);
-      keyboard_task_handle = NULL;
+    {
+      const esp_err_t result = tactile_bluetooth_advertise(
+          "tactileOS Keyboard", advertising_data, sizeof(advertising_data),
+          scan_response_data, sizeof(scan_response_data),
+          bluetooth_event_callback);
+      if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Could not start BLE advertising: %s",
+                 esp_err_to_name(result));
+      }
     }
-    start_advertising();
     break;
   case ESP_HIDD_STOP_EVENT:
     ESP_LOGI(TAG, "BLE HID stopped");
@@ -292,54 +258,20 @@ static void hid_callback(void *handler_args, esp_event_base_t base, int32_t id,
   }
 }
 
-void hello_keyboard_init(void) {
-  esp_err_t result = nvs_flash_init();
-  if (result == ESP_ERR_NVS_NO_FREE_PAGES ||
-      result == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-    ESP_ERROR_CHECK(nvs_flash_erase());
-    result = nvs_flash_init();
-  }
-  ESP_ERROR_CHECK(result);
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
+static esp_err_t hello_keyboard_start(void) {
+  esp_err_t result = at_register_command("TYPE", handle_type_command);
+  if (result != ESP_OK)
+    return result;
+  result =
+      tactile_bluetooth_register_gatts_handler(esp_hidd_gatts_event_handler);
+  if (result != ESP_OK)
+    return result;
 
-  esp_bt_controller_config_t controller_config =
-      BT_CONTROLLER_INIT_CONFIG_DEFAULT();
-  ESP_ERROR_CHECK(esp_bt_controller_init(&controller_config));
-  ESP_ERROR_CHECK(esp_bt_controller_enable(controller_config.mode));
-  ESP_ERROR_CHECK(esp_bluedroid_init());
-  ESP_ERROR_CHECK(esp_bluedroid_enable());
-  ESP_ERROR_CHECK(esp_ble_gap_register_callback(gap_callback));
-  ESP_ERROR_CHECK(esp_ble_gatts_register_callback(gatts_callback));
-
-  ESP_ERROR_CHECK(esp_ble_gap_set_device_name("tactileOS Keyboard"));
-  result = esp_ble_gap_config_adv_data_raw(advertising_data,
-                                           sizeof(advertising_data));
-  if (result != ESP_OK) {
-    ESP_LOGE(TAG, "BLE advertising data configuration request failed: %s",
-             esp_err_to_name(result));
-    return;
-  }
-  result = esp_ble_gap_config_scan_rsp_data_raw(scan_response_data,
-                                                sizeof(scan_response_data));
-  if (result != ESP_OK) {
-    ESP_LOGE(TAG, "BLE scan response configuration request failed: %s",
-             esp_err_to_name(result));
-    return;
-  }
-
-  ESP_ERROR_CHECK(esp_ble_gap_set_security_param(ESP_BLE_SM_AUTHEN_REQ_MODE,
-                                                 &(uint8_t){ESP_LE_AUTH_BOND},
-                                                 sizeof(uint8_t)));
-  ESP_ERROR_CHECK(esp_ble_gap_set_security_param(
-      ESP_BLE_SM_IOCAP_MODE, &(uint8_t){ESP_IO_CAP_NONE}, sizeof(uint8_t)));
-  ESP_ERROR_CHECK(esp_ble_gap_set_security_param(
-      ESP_BLE_SM_MAX_KEY_SIZE, &(uint8_t){16}, sizeof(uint8_t)));
-  uint8_t key_distribution = ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK;
-  ESP_ERROR_CHECK(esp_ble_gap_set_security_param(
-      ESP_BLE_SM_SET_INIT_KEY, &key_distribution, sizeof(key_distribution)));
-  ESP_ERROR_CHECK(esp_ble_gap_set_security_param(
-      ESP_BLE_SM_SET_RSP_KEY, &key_distribution, sizeof(key_distribution)));
-
-  ESP_ERROR_CHECK(esp_hidd_dev_init(&hid_config, ESP_HID_TRANSPORT_BLE,
-                                    hid_callback, &hid_device));
+  return esp_hidd_dev_init(&hid_config, ESP_HID_TRANSPORT_BLE, hid_callback,
+                           &hid_device);
 }
+
+const tactile_applet_t hello_keyboard_applet = {
+    .name = "hello_keyboard",
+    .start = hello_keyboard_start,
+};
