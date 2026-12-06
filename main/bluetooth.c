@@ -4,9 +4,9 @@
 
 #include "esp_bt.h"
 #include "esp_bt_main.h"
+#include "esp_event.h"
 #include "esp_gap_ble_api.h"
 #include "esp_log.h"
-#include "esp_event.h"
 #include "nvs_flash.h"
 
 #define TAG "tactile_bluetooth"
@@ -182,23 +182,20 @@ esp_err_t tactile_bluetooth_init(void) {
                                           &auth_mode, sizeof(auth_mode));
   if (result != ESP_OK)
     return result;
-  result = esp_ble_gap_set_security_param(ESP_BLE_SM_IOCAP_MODE,
-                                          &io_capability,
+  result = esp_ble_gap_set_security_param(ESP_BLE_SM_IOCAP_MODE, &io_capability,
                                           sizeof(io_capability));
   if (result != ESP_OK)
     return result;
-  result = esp_ble_gap_set_security_param(ESP_BLE_SM_MAX_KEY_SIZE,
-                                          &key_size, sizeof(key_size));
+  result = esp_ble_gap_set_security_param(ESP_BLE_SM_MAX_KEY_SIZE, &key_size,
+                                          sizeof(key_size));
   if (result != ESP_OK)
     return result;
-  result = esp_ble_gap_set_security_param(ESP_BLE_SM_SET_INIT_KEY,
-                                          &key_distribution,
-                                          sizeof(key_distribution));
+  result = esp_ble_gap_set_security_param(
+      ESP_BLE_SM_SET_INIT_KEY, &key_distribution, sizeof(key_distribution));
   if (result != ESP_OK)
     return result;
-  result = esp_ble_gap_set_security_param(ESP_BLE_SM_SET_RSP_KEY,
-                                          &key_distribution,
-                                          sizeof(key_distribution));
+  result = esp_ble_gap_set_security_param(
+      ESP_BLE_SM_SET_RSP_KEY, &key_distribution, sizeof(key_distribution));
   if (result != ESP_OK)
     return result;
 
@@ -216,11 +213,12 @@ esp_err_t tactile_bluetooth_register_gatts_handler(
   return ESP_OK;
 }
 
-esp_err_t tactile_bluetooth_advertise(
-    const char *device_name, uint8_t *advertising_data,
-    size_t advertising_data_length, uint8_t *scan_response_data,
-    size_t scan_response_data_length,
-    tactile_bluetooth_event_handler_t event_handler) {
+esp_err_t
+tactile_bluetooth_advertise(const char *device_name, uint8_t *advertising_data,
+                            size_t advertising_data_length,
+                            uint8_t *scan_response_data,
+                            size_t scan_response_data_length,
+                            tactile_bluetooth_event_handler_t event_handler) {
   if (device_name == NULL || advertising_data == NULL ||
       scan_response_data == NULL || advertising_data_length == 0 ||
       scan_response_data_length == 0)
@@ -244,8 +242,8 @@ esp_err_t tactile_bluetooth_advertise(
     advertising_configured = false;
     return result;
   }
-  result = esp_ble_gap_config_scan_rsp_data_raw(scan_response_data,
-                                                (uint32_t)scan_response_data_length);
+  result = esp_ble_gap_config_scan_rsp_data_raw(
+      scan_response_data, (uint32_t)scan_response_data_length);
   if (result != ESP_OK) {
     advertising_configured = false;
     return result;

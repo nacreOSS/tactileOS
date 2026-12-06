@@ -1,8 +1,8 @@
 #include "hello_keyboard.h"
 
 #include <errno.h>
-#include <stddef.h>
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,15 +50,15 @@ static const esp_hid_device_config_t hid_config = {
 };
 
 static uint8_t advertising_data[] = {
-    0x02, 0x01, 0x06,             // General discoverable, no BR/EDR.
-    0x03, 0x03, 0x12, 0x18,       // Complete 16-bit UUID list: HID service.
-    0x03, 0x19, 0xC1, 0x03,       // Appearance: keyboard.
+    0x02, 0x01, 0x06,       // General discoverable, no BR/EDR.
+    0x03, 0x03, 0x12, 0x18, // Complete 16-bit UUID list: HID service.
+    0x03, 0x19, 0xC1, 0x03, // Appearance: keyboard.
 };
 
 static uint8_t scan_response_data[] = {
-    0x13, 0x09,                   // Complete local name, 18 bytes.
-    't', 'a', 'c', 't', 'i', 'l', 'e', 'O', 'S', ' ',
-    'K', 'e', 'y', 'b', 'o', 'a', 'r', 'd',
+    0x13, 0x09, // Complete local name, 18 bytes.
+    't',  'a',  'c', 't', 'i', 'l', 'e', 'O', 'S',
+    ' ',  'K',  'e', 'y', 'b', 'o', 'a', 'r', 'd',
 };
 
 static void bluetooth_event_callback(tactile_bluetooth_event_t event) {
@@ -86,9 +86,27 @@ static uint8_t key_modifier(char ch) {
   if (ch >= 'A' && ch <= 'Z')
     return 0x02;
   switch (ch) {
-  case '!': case '@': case '#': case '$': case '%': case '^': case '&':
-  case '*': case '(': case ')': case '_': case '+': case '{': case '}':
-  case '|': case ':': case '"': case '~': case '<': case '>': case '?':
+  case '!':
+  case '@':
+  case '#':
+  case '$':
+  case '%':
+  case '^':
+  case '&':
+  case '*':
+  case '(':
+  case ')':
+  case '_':
+  case '+':
+  case '{':
+  case '}':
+  case '|':
+  case ':':
+  case '"':
+  case '~':
+  case '<':
+  case '>':
+  case '?':
     return 0x02;
   }
   return 0;
@@ -106,28 +124,61 @@ static uint8_t key_usage(char ch) {
   if (ch == '0')
     return 0x27;
   switch (ch) {
-  case '!': return 0x1e;
-  case '@': return 0x1f;
-  case '#': return 0x20;
-  case '$': return 0x21;
-  case '%': return 0x22;
-  case '^': return 0x23;
-  case '&': return 0x24;
-  case '*': return 0x25;
-  case '(': return 0x26;
-  case ')': return 0x27;
-  case '-': case '_': return 0x2d;
-  case '=': case '+': return 0x2e;
-  case '[': case '{': return 0x2f;
-  case ']': case '}': return 0x30;
-  case '\\': case '|': return 0x31;
-  case ';': case ':': return 0x33;
-  case '\'': case '"': return 0x34;
-  case '`': case '~': return 0x35;
-  case ',': case '<': return 0x36;
-  case '.': case '>': return 0x37;
-  case '/': case '?': return 0x38;
-  default: return 0;
+  case '!':
+    return 0x1e;
+  case '@':
+    return 0x1f;
+  case '#':
+    return 0x20;
+  case '$':
+    return 0x21;
+  case '%':
+    return 0x22;
+  case '^':
+    return 0x23;
+  case '&':
+    return 0x24;
+  case '*':
+    return 0x25;
+  case '(':
+    return 0x26;
+  case ')':
+    return 0x27;
+  case '-':
+  case '_':
+    return 0x2d;
+  case '=':
+  case '+':
+    return 0x2e;
+  case '[':
+  case '{':
+    return 0x2f;
+  case ']':
+  case '}':
+    return 0x30;
+  case '\\':
+  case '|':
+    return 0x31;
+  case ';':
+  case ':':
+    return 0x33;
+  case '\'':
+  case '"':
+    return 0x34;
+  case '`':
+  case '~':
+    return 0x35;
+  case ',':
+  case '<':
+    return 0x36;
+  case '.':
+  case '>':
+    return 0x37;
+  case '/':
+  case '?':
+    return 0x38;
+  default:
+    return 0;
   }
 }
 
@@ -137,8 +188,7 @@ static void send_character(char ch) {
     return;
   const uint8_t usage = key_usage(ch);
   if (usage == 0 && ch != '\0') {
-    ESP_LOGW(TAG, "Skipping unsupported character 0x%02x",
-             (unsigned char)ch);
+    ESP_LOGW(TAG, "Skipping unsupported character 0x%02x", (unsigned char)ch);
     return;
   }
   uint8_t report[8] = {key_modifier(ch), 0, usage, 0, 0, 0, 0, 0};

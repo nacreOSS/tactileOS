@@ -108,8 +108,8 @@ static bool equals_ignore_case(const char *left, const char *right) {
 static void dispatch_extension(const char *command, const char *original) {
   const char *name = command + 3;
   const char *equals = strchr(name, '=');
-  const size_t name_length = equals != NULL ? (size_t)(equals - name)
-                                             : strlen(name);
+  const size_t name_length =
+      equals != NULL ? (size_t)(equals - name) : strlen(name);
   const char *original_equals = strchr(original, '=');
   const char *arguments = original_equals != NULL ? original_equals + 1 : "";
 

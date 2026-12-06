@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "esp_adc/adc_oneshot.h"
 #include "at.h"
 #include "bluetooth.h"
 #include "driver/gpio.h"
+#include "esp_adc/adc_oneshot.h"
 #include "esp_err.h"
 #include "esp_event.h"
 #include "esp_hid_common.h"
@@ -33,34 +33,34 @@ static volatile bool mouse_enabled = true;
 static volatile bool mouse_log_enabled = true;
 
 static const uint8_t mouse_report_map[] = {
-    0x05, 0x01,       // Usage Page (Generic Desktop)
-    0x09, 0x02,       // Usage (Mouse)
-    0xA1, 0x01,       // Collection (Application)
-    0x85, 0x01,       //   Report ID (1)
-    0x09, 0x01,       //   Usage (Pointer)
-    0xA1, 0x00,       //   Collection (Physical)
-    0x05, 0x09,       //     Usage Page (Buttons)
-    0x19, 0x01,       //     Usage Minimum (Button 1)
-    0x29, 0x03,       //     Usage Maximum (Button 3)
-    0x15, 0x00,       //     Logical Minimum (0)
-    0x25, 0x01,       //     Logical Maximum (1)
-    0x95, 0x03,       //     Report Count (3)
-    0x75, 0x01,       //     Report Size (1)
-    0x81, 0x02,       //     Input (Data, Variable, Absolute)
-    0x95, 0x01,       //     Report Count (1)
-    0x75, 0x05,       //     Report Size (5)
-    0x81, 0x03,       //     Input (Constant)
-    0x05, 0x01,       //     Usage Page (Generic Desktop)
-    0x09, 0x30,       //     Usage (X)
-    0x09, 0x31,       //     Usage (Y)
-    0x09, 0x38,       //     Usage (Wheel)
-    0x15, 0x81,       //     Logical Minimum (-127)
-    0x25, 0x7F,       //     Logical Maximum (127)
-    0x75, 0x08,       //     Report Size (8)
-    0x95, 0x03,       //     Report Count (3)
-    0x81, 0x06,       //     Input (Data, Variable, Relative)
-    0xC0,             //   End Collection
-    0xC0,             // End Collection
+    0x05, 0x01, // Usage Page (Generic Desktop)
+    0x09, 0x02, // Usage (Mouse)
+    0xA1, 0x01, // Collection (Application)
+    0x85, 0x01, //   Report ID (1)
+    0x09, 0x01, //   Usage (Pointer)
+    0xA1, 0x00, //   Collection (Physical)
+    0x05, 0x09, //     Usage Page (Buttons)
+    0x19, 0x01, //     Usage Minimum (Button 1)
+    0x29, 0x03, //     Usage Maximum (Button 3)
+    0x15, 0x00, //     Logical Minimum (0)
+    0x25, 0x01, //     Logical Maximum (1)
+    0x95, 0x03, //     Report Count (3)
+    0x75, 0x01, //     Report Size (1)
+    0x81, 0x02, //     Input (Data, Variable, Absolute)
+    0x95, 0x01, //     Report Count (1)
+    0x75, 0x05, //     Report Size (5)
+    0x81, 0x03, //     Input (Constant)
+    0x05, 0x01, //     Usage Page (Generic Desktop)
+    0x09, 0x30, //     Usage (X)
+    0x09, 0x31, //     Usage (Y)
+    0x09, 0x38, //     Usage (Wheel)
+    0x15, 0x81, //     Logical Minimum (-127)
+    0x25, 0x7F, //     Logical Maximum (127)
+    0x75, 0x08, //     Report Size (8)
+    0x95, 0x03, //     Report Count (3)
+    0x81, 0x06, //     Input (Data, Variable, Relative)
+    0xC0,       //   End Collection
+    0xC0,       // End Collection
 };
 
 static esp_hid_raw_report_map_t report_maps[] = {
@@ -86,8 +86,7 @@ static uint8_t advertising_data[] = {
 
 static uint8_t scan_response_data[] = {
     0x10, 0x09, // Complete local name, 15 bytes.
-    't', 'a', 'c', 't', 'i', 'l', 'e', 'O', 'S', ' ',
-    'M', 'o', 'u', 's', 'e',
+    't',  'a',  'c', 't', 'i', 'l', 'e', 'O', 'S', ' ', 'M', 'o', 'u', 's', 'e',
 };
 
 static esp_err_t initialize_joystick(void) {
@@ -165,8 +164,8 @@ static void mouse_task(void *argument) {
     if (x_result == ESP_OK && y_result == ESP_OK) {
       if (mouse_log_enabled && (raw_x != previous_x || raw_y != previous_y)) {
         char position[32];
-        const int length = snprintf(position, sizeof(position), "(%d, %d)\r\n",
-                                    raw_x, raw_y);
+        const int length =
+            snprintf(position, sizeof(position), "(%d, %d)\r\n", raw_x, raw_y);
         if (length > 0 && (size_t)length < sizeof(position))
           at_write_unsolicited(position);
       }
