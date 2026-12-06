@@ -1,0 +1,15 @@
+menu "tactileOS"
+
+choice TACTILEOS_STARTUP_APPLET
+    prompt "Startup applet"
+    default TACTILEOS_APPLET_HELLO_KEYBOARD
+
+config TACTILEOS_APPLET_HELLO_KEYBOARD
+    bool "Hello keyboard"
+
+config TACTILEOS_APPLET_JOYSTICK_MOUSE
+    bool "Joystick mouse"
+
+endchoice
+
+endmenu

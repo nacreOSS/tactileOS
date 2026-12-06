@@ -2,13 +2,22 @@
 
 #include <stddef.h>
 
-#include "applets/hello_keyboard.h"
 #include "esp_log.h"
+
+#if CONFIG_TACTILEOS_APPLET_HELLO_KEYBOARD
+#include "applets/hello_keyboard.h"
+#define STARTUP_APPLET hello_keyboard_applet
+#elif CONFIG_TACTILEOS_APPLET_JOYSTICK_MOUSE
+#include "applets/joystick_mouse.h"
+#define STARTUP_APPLET joystick_mouse_applet
+#else
+#error "Select a tactileOS startup applet"
+#endif
 
 #define TAG "tactileOS"
 
 static const tactile_applet_t *const applets[] = {
-    &hello_keyboard_applet,
+    &STARTUP_APPLET,
 };
 
 esp_err_t tactile_applets_start(void) {
