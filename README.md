@@ -1,6 +1,11 @@
-# tactileOS
+<h1 align="center"> 
+tactileOS
+</h1>
+<p align="center">
+An OS for the ESP32. Very early stages. 
+</p>
 
-tactileOS is ESP-IDF firmware for the ESP32-WROOM. Its core provides the UART
+`tactileOS` is ESP-IDF firmware for the ESP32-WROOM. Its core provides the UART
 AT interface, shared Bluetooth services, and an applet startup point. Applets
 add device behavior and can register their own AT commands.
 
