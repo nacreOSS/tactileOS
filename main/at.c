@@ -237,6 +237,8 @@ static void handle_command(void) {
   }
   line[line_length] = '\0';
 
+  write_text(line);
+
   if (equals_ignore_case(line, "AT")) {
     write_text("\r\nOK\r\n");
   } else if (equals_ignore_case(line, "AT+GMR")) {
