@@ -13,6 +13,9 @@
 #elif CONFIG_TACTILEOS_APPLET_LED_BLINKER
 #include "applets/led_blinker.h"
 #define STARTUP_APPLET led_blinker_applet
+#elif CONFIG_TACTILEOS_APPLET_NUMPAD
+#include "applets/numpad.h"
+#define STARTUP_APPLET numpad_applet
 #else
 #error "Select a tactileOS startup applet"
 #endif

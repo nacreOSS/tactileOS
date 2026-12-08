@@ -13,6 +13,9 @@ config TACTILEOS_APPLET_JOYSTICK_MOUSE
 config TACTILEOS_APPLET_LED_BLINKER
     bool "LED blinker"
 
+config TACTILEOS_APPLET_NUMPAD
+    bool "Numpad"
+
 endchoice
 
 endmenu

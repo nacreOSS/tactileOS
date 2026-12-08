@@ -18,7 +18,8 @@ main.c
  └─ applets.c     starts the selected applet
       ├─ hello_keyboard.c  BLE keyboard and AT+TYPE
       ├─ joystick_mouse.c BLE mouse and AT+MOUSE / AT+MOUSELOG
-      └─ led_blinker.c    GPIO2 LED and AT+LED / AT+LEDDELAY
+      ├─ led_blinker.c    GPIO2 LED and AT+LED / AT+LEDDELAY
+      └─ numpad.c         BLE keyboard driven by a 4×4 switch matrix
 ```
 
 An applet implements the `tactile_applet_t` start interface. At startup,
@@ -50,3 +51,30 @@ idf.py -p /dev/ttyUSB0 flash monitor
 - **LED blinker:** Select it under `tactileOS` → Startup applet. `AT+LED=1`
   enables the LED and `AT+LED=0` turns it off. `AT+LEDDELAY=<millis>` sets
   the toggle interval while enabled; zero holds it on.
+- **Numpad:** Select it under `tactileOS` → Startup applet and pair with
+  `tactileOS Numpad`. On a WROOM-based 30-pin ESP32 DevKit V1, the default
+  matrix pins are all on the right-side header: rows GPIO23, GPIO22, GPIO21,
+  GPIO19; columns GPIO18, GPIO17 (`TX2`), GPIO16 (`RX2`), GPIO13 (`D13`). The
+  board may print `TX2` and `RX2` instead of GPIO17 and GPIO16. Wire switches between
+  each row and column; the column inputs use internal pull-downs, so no
+  external pull-down resistors are needed. Each key press is sent over BLE
+  after pairing.
+  The bottom-left key toggles symbol mode and the GPIO2 LED.
+
+  Normal mode:
+
+  | Row GPIO | Column 1 · GPIO18 | Column 2 · GPIO17 / TX2 | Column 3 · GPIO16 / RX2 | Column 4 · GPIO13 / D13 |
+  | --- | --- | --- | --- | --- |
+  | GPIO23 | 1 | 2 | 3 | + |
+  | GPIO22 | 4 | 5 | 6 | - |
+  | GPIO21 | 7 | 8 | 9 | * |
+  | GPIO19 | Symbol toggle | 0 | = | / |
+
+  Symbol mode:
+
+  | Row GPIO | Column 1 · GPIO18 | Column 2 · GPIO17 / TX2 | Column 3 · GPIO16 / RX2 | Column 4 · GPIO13 / D13 |
+  | --- | --- | --- | --- | --- |
+  | GPIO23 | ! | @ | # | _ |
+  | GPIO22 | $ | % | ^ | ~ |
+  | GPIO21 | & | * | ( | { |
+  | GPIO19 | Symbol toggle | ) | \| | } |
