@@ -12,10 +12,10 @@
 #include "esp_heap_caps.h"
 #include "esp_mac.h"
 #include "esp_ota_ops.h"
+#include "esp_private/esp_clk.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
 #include "esp_timer.h"
-#include "esp_private/esp_clk.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -69,7 +69,7 @@ void at_print_module_info(void) {
   esp_chip_info_t chip;
   esp_chip_info(&chip);
 
-  write_info("\r\ntactileOS 0.1.0 | %s | ESP-IDF %s\r\n",
+  write_info("\r\ntactileOS 0.1.2 | %s | ESP-IDF %s\r\n",
              esp_app_get_description()->version, esp_get_idf_version());
   write_info("Chip: ESP32, %u core(s), silicon revision %u.%u, package %" PRIu32
              "\r\n",
@@ -111,16 +111,14 @@ void at_print_module_info(void) {
 
   const esp_reset_reason_t reset_reason = esp_reset_reason();
   const uint32_t wakeup_causes = esp_sleep_get_wakeup_causes();
-  write_info("Reset: %s (%d), wakeup causes 0x%08" PRIx32
-             ", uptime %" PRId64 " s\r\n",
-             reset_reason_name(reset_reason), (int)reset_reason,
-             wakeup_causes,
+  write_info("Reset: %s (%d), wakeup causes 0x%08" PRIx32 ", uptime %" PRId64
+             " s\r\n",
+             reset_reason_name(reset_reason), (int)reset_reason, wakeup_causes,
              esp_timer_get_time() / INT64_C(1000000));
 
   write_info("CPU: %" PRIu32 " MHz, free heap %" PRIu32
              " bytes (minimum %" PRIu32 "), 8-bit heap %" PRIu32 "\r\n",
-             (uint32_t)(esp_clk_cpu_freq() / 1000000),
-             esp_get_free_heap_size(),
+             (uint32_t)(esp_clk_cpu_freq() / 1000000), esp_get_free_heap_size(),
              esp_get_minimum_free_heap_size(),
              heap_caps_get_free_size(MALLOC_CAP_8BIT));
   write_info("Tasks: %u, current task stack high-water mark %u bytes\r\n",
