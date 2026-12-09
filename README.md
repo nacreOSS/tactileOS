@@ -64,17 +64,17 @@ idf.py -p /dev/ttyUSB0 flash monitor
   Normal mode:
 
   | Row GPIO | Column 1 · GPIO18 | Column 2 · GPIO17 / TX2 | Column 3 · GPIO16 / RX2 | Column 4 · GPIO13 / D13 |
-  | --- | --- | --- | --- | --- |
-  | GPIO23 | 1 | 2 | 3 | + |
-  | GPIO22 | 4 | 5 | 6 | - |
-  | GPIO21 | 7 | 8 | 9 | * |
-  | GPIO19 | Symbol toggle | 0 | = | / |
+  | -------- | ----------------- | ----------------------- | ----------------------- | ----------------------- |
+  | GPIO23   | 1                 | 2                       | 3                       | +                       |
+  | GPIO22   | 4                 | 5                       | 6                       | -                       |
+  | GPIO21   | 7                 | 8                       | 9                       | *                       |
+  | GPIO19   | Symbol toggle     | 0                       | =                       | /                       |
 
   Symbol mode:
 
   | Row GPIO | Column 1 · GPIO18 | Column 2 · GPIO17 / TX2 | Column 3 · GPIO16 / RX2 | Column 4 · GPIO13 / D13 |
-  | --- | --- | --- | --- | --- |
-  | GPIO23 | ! | @ | # | _ |
-  | GPIO22 | $ | % | ^ | ~ |
-  | GPIO21 | & | * | ( | { |
-  | GPIO19 | Symbol toggle | ) | \| | } |
+  | -------- | ----------------- | ----------------------- | ----------------------- | ----------------------- |
+  | GPIO23   | !                 | @                       | #                       | _                       |
+  | GPIO22   | $                 | %                       | ^                       | ~                       |
+  | GPIO21   | &                 | *                       | (                       | {                       |
+  | GPIO19   | Symbol toggle     | )                       | \|                      | }                       |
