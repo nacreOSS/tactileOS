@@ -9,12 +9,16 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_ip_addr.h"
+#include "nvs.h"
 #include "esp_wifi.h"
 
 #define TAG "tactile_wifi"
 #define SSID_CAPACITY 33
 #define PASSWORD_CAPACITY 64
 #define URL_CAPACITY 120
+#define WIFI_NVS_NAMESPACE "wifi"
+#define WIFI_NVS_SSID_KEY "ssid"
+#define WIFI_NVS_PASSWORD_KEY "password"
 
 static bool initialized;
 static volatile bool connected;
@@ -68,6 +72,48 @@ esp_err_t tactile_wifi_connect(const char *ssid, const char *password) {
   return esp_wifi_connect();
 }
 
+esp_err_t tactile_wifi_save_credentials(const char *ssid,
+                                         const char *password) {
+  if (ssid == NULL || password == NULL || ssid[0] == '\0')
+    return ESP_ERR_INVALID_ARG;
+  const size_t ssid_length = strnlen(ssid, SSID_CAPACITY);
+  const size_t password_length = strnlen(password, PASSWORD_CAPACITY);
+  if (ssid_length >= SSID_CAPACITY || password_length >= PASSWORD_CAPACITY)
+    return ESP_ERR_INVALID_SIZE;
+
+  nvs_handle_t handle;
+  esp_err_t result = nvs_open(WIFI_NVS_NAMESPACE, NVS_READWRITE, &handle);
+  if (result != ESP_OK)
+    return result;
+  result = nvs_set_str(handle, WIFI_NVS_SSID_KEY, ssid);
+  if (result == ESP_OK)
+    result = nvs_set_str(handle, WIFI_NVS_PASSWORD_KEY, password);
+  if (result == ESP_OK)
+    result = nvs_commit(handle);
+  nvs_close(handle);
+  return result;
+}
+
+esp_err_t tactile_wifi_reconnect(void) {
+  nvs_handle_t handle;
+  esp_err_t result = nvs_open(WIFI_NVS_NAMESPACE, NVS_READONLY, &handle);
+  if (result != ESP_OK)
+    return result;
+
+  char ssid[SSID_CAPACITY];
+  char password[PASSWORD_CAPACITY];
+  size_t ssid_length = sizeof(ssid);
+  size_t password_length = sizeof(password);
+  result = nvs_get_str(handle, WIFI_NVS_SSID_KEY, ssid, &ssid_length);
+  if (result == ESP_OK)
+    result = nvs_get_str(handle, WIFI_NVS_PASSWORD_KEY, password,
+                         &password_length);
+  nvs_close(handle);
+  if (result != ESP_OK)
+    return result;
+  return tactile_wifi_connect(ssid, password);
+}
+
 bool tactile_wifi_is_connected(void) { return connected; }
 
 typedef struct {
@@ -116,6 +162,19 @@ esp_err_t tactile_wifi_http_get(const char *url,
 }
 
 static void handle_join_command(const char *arguments) {
+  if (arguments[0] == '\0') {
+    const esp_err_t result = tactile_wifi_reconnect();
+    if (result == ESP_OK) {
+      at_write_unsolicited("\r\n+WIFI:RECONNECTING\r\n");
+      at_respond_ok();
+    } else {
+      at_respond_error(result == ESP_ERR_NVS_NOT_FOUND
+                           ? "NO_SAVED_WIFI_CREDENTIALS"
+                           : "WIFI_RECONNECT_FAILED");
+    }
+    return;
+  }
+
   const char *separator = strchr(arguments, ',');
   if (separator == NULL) {
     at_respond_error("INVALID_WIFI_CREDENTIALS");
@@ -136,7 +195,13 @@ static void handle_join_command(const char *arguments) {
   ssid[ssid_length] = '\0';
   memcpy(password, separator + 1, password_length + 1);
 
-  const esp_err_t result = tactile_wifi_connect(ssid, password);
+  esp_err_t result = tactile_wifi_save_credentials(ssid, password);
+  if (result != ESP_OK) {
+    at_respond_error("WIFI_CREDENTIAL_SAVE_FAILED");
+    return;
+  }
+
+  result = tactile_wifi_connect(ssid, password);
   if (result == ESP_OK) {
     at_write_unsolicited("\r\n+WIFI:CONNECTING\r\n");
     at_respond_ok();
@@ -147,6 +212,14 @@ static void handle_join_command(const char *arguments) {
     at_write_unsolicited(message);
     at_respond_error("WIFI_CONNECT_FAILED");
   }
+}
+
+static void handle_reconnect_command(const char *arguments) {
+  if (arguments[0] != '\0') {
+    at_respond_error("INVALID_WIFI_RECONNECT_ARGUMENTS");
+    return;
+  }
+  handle_join_command("");
 }
 
 static void write_http_body(const char *data, size_t length, void *context) {
@@ -191,6 +264,9 @@ esp_err_t tactile_wifi_init(void) {
   if (result != ESP_OK)
     return result;
   result = at_register_command("HTTPGET", handle_http_get_command);
+  if (result != ESP_OK)
+    return result;
+  result = at_register_command("CWRECONN", handle_reconnect_command);
   if (result != ESP_OK)
     return result;
 
