@@ -20,14 +20,17 @@ static bool equals_ignore_case(const char *left, const char *right) {
 }
 
 void at_dispatch_command(const char *input) {
-  char original[COMMAND_CAPACITY];
   char command[COMMAND_CAPACITY];
   const size_t length = strlen(input);
-  memcpy(original, input, length + 1);
-  for (size_t i = 0; i <= length; ++i)
+  const char *input_equals = strchr(input, '=');
+  const size_t command_name_length =
+      input_equals != NULL ? (size_t)(input_equals - input) : length;
+  for (size_t i = 0; i < command_name_length; ++i)
     command[i] = (char)toupper((unsigned char)input[i]);
+  memcpy(command + command_name_length, input + command_name_length,
+         length - command_name_length + 1);
 
-  at_write_text(command);
+  at_write_text(input);
   if (equals_ignore_case(command, "AT")) {
     at_respond_ok();
   } else if (equals_ignore_case(command, "AT+GMR")) {
@@ -44,8 +47,7 @@ void at_dispatch_command(const char *input) {
     const char *name = command + 3;
     const char *equals = strchr(name, '=');
     const size_t name_length = equals ? (size_t)(equals - name) : strlen(name);
-    const char *original_equals = strchr(original, '=');
-    const char *arguments = original_equals ? original_equals + 1 : "";
+    const char *arguments = input_equals != NULL ? input_equals + 1 : "";
 
     if (!at_registry_dispatch(name, name_length, arguments))
       at_report_error("UNKNOWN_COMMAND");
