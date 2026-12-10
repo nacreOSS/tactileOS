@@ -15,6 +15,7 @@ add device behavior and can register their own AT commands.
 main.c
  ├─ at.c          UART command parser and built-in commands
  ├─ bluetooth.c   shared Bluedroid, security, advertising, and link state
+ ├─ wifi.c        shared Wi-Fi station and HTTP GET service
  └─ applets.c     starts the selected applet
       ├─ hello_keyboard.c  BLE keyboard and AT+TYPE
       ├─ joystick_mouse.c BLE mouse and AT+MOUSE / AT+MOUSELOG
@@ -26,8 +27,9 @@ An applet implements the `tactile_applet_t` start interface. At startup,
 `applets.c` starts the applet selected in menuconfig. Each applet can use the
 Bluetooth API and register AT extensions through `at_register_command()`;
 the AT parser dispatches those commands and provides shared `OK` and error
-responses. Only one applet is selected because the examples each own the BLE
-HID profile.
+responses. Applets can also use `wifi.h` to connect to a Wi-Fi network, check
+the link state, and perform HTTP GET requests with a response data callback.
+Only one applet is selected because the examples each own the BLE HID profile.
 
 ## Build
 
@@ -41,6 +43,11 @@ idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
 ## Example applets
+
+- **Wi-Fi:** `AT+CWJAP=<ssid>,<password>` starts a station connection. The
+  command returns when the connection attempt starts; use `AT+HTTPGET=<url>`
+  after the station has connected. The GET response body is written to UART,
+  followed by `+HTTPSTATUS:<code>` and `OK`.
 
 - **Hello keyboard:** Pair with `tactileOS Keyboard`, then send
   `AT+TYPE=5000[,text]` over UART0 to type after a delay.
