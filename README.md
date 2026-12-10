@@ -44,22 +44,30 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 ## Example applets
 
+The AT interface echoes commands by default. `AT+ECHO=0` disables command
+echoing and `AT+ECHO=1` enables it; `AT+ECHO?` reports the current setting.
+When echo is enabled, commands with `=` echo only through the equals sign, so
+their parameter values (including Wi-Fi passwords) are not sent back.
+
 - **Wi-Fi:** `AT+CWJAP=<ssid>,<password>` saves the single credential pair in
   NVS and starts a station connection. Use `AT+CWJAP` or `AT+CWRECONN` later
   (including after reboot) to reconnect with the saved pair. The command
   returns when the connection attempt starts; use `AT+HTTPGET=<url>` after
   the station has connected. The GET response body is written to UART,
-  followed by `+HTTPSTATUS:<code>` and `OK`.
+  followed by `+HTTPSTATUS:<code>` and `OK`. `AT+CWJAP?` reports connection
+  state without exposing credentials.
 
 - **Hello keyboard:** Pair with `tactileOS Keyboard`, then send
   `AT+TYPE=5000[,text]` over UART0 to type after a delay.
 - **Joystick mouse:** Uses GPIO34 and GPIO35 for joystick axes and GPIO39 for
   an optional active-low switch. GPIO39 requires an external pull-up. The
-  `AT+MOUSE` command enables or pauses reports; `AT+MOUSELOG` toggles `(x, y)`
-  position output. Mouse movement has a deadzone to limit drift.
+  `AT+MOUSE=1/0` enables or pauses reports; `AT+MOUSE?` queries that state.
+  `AT+MOUSELOG=1/0` toggles `(x, y)` position output, and `AT+MOUSELOG?`
+  queries it. Mouse movement has a deadzone to limit drift.
 - **LED blinker:** Select it under `tactileOS` → Startup applet. `AT+LED=1`
-  enables the LED and `AT+LED=0` turns it off. `AT+LEDDELAY=<millis>` sets
-  the toggle interval while enabled; zero holds it on.
+  enables the LED and `AT+LED=0` turns it off; `AT+LED?` queries its state.
+  `AT+LEDDELAY=<millis>` sets the toggle interval while enabled and
+  `AT+LEDDELAY?` queries it; zero holds it on.
 - **Numpad:** Select it under `tactileOS` → Startup applet and pair with
   `tactileOS Numpad`. On a WROOM-based 30-pin ESP32 DevKit V1, the default
   matrix pins are all on the right-side header: rows GPIO23, GPIO22, GPIO21,
