@@ -6,7 +6,9 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_system.h"
-#include "wifi.h"
+#include "network/http.h"
+#include "network/mqtt.h"
+#include "network/wifi.h"
 
 #define TAG "tactileOS"
 
@@ -63,6 +65,16 @@ void app_main(void) {
     if (wifi_result != ESP_OK) {
       ESP_LOGE(TAG, "Wi-Fi initialization failed: %s",
                esp_err_to_name(wifi_result));
+    }
+    const esp_err_t http_result = tactile_http_init();
+    if (http_result != ESP_OK) {
+      ESP_LOGE(TAG, "HTTP initialization failed: %s",
+               esp_err_to_name(http_result));
+    }
+    const esp_err_t mqtt_result = tactile_mqtt_init();
+    if (mqtt_result != ESP_OK) {
+      ESP_LOGE(TAG, "MQTT initialization failed: %s",
+               esp_err_to_name(mqtt_result));
     }
     result = tactile_applets_start();
   }

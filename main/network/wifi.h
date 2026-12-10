@@ -5,9 +5,6 @@
 
 #include "esp_err.h"
 
-typedef void (*tactile_wifi_http_data_cb_t)(const char *data, size_t length,
-                                            void *context);
-
 // Initializes the shared Wi-Fi station and registers its AT commands.
 esp_err_t tactile_wifi_init(void);
 
@@ -19,8 +16,3 @@ esp_err_t tactile_wifi_save_credentials(const char *ssid,
 // Reconnects with the single credential pair stored in NVS.
 esp_err_t tactile_wifi_reconnect(void);
 bool tactile_wifi_is_connected(void);
-
-// Performs an HTTP GET. The callback receives response body chunks as text.
-esp_err_t tactile_wifi_http_get(const char *url,
-                                tactile_wifi_http_data_cb_t on_data,
-                                void *context, int *status_code);

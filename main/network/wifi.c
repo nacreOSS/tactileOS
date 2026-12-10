@@ -5,7 +5,6 @@
 
 #include "at.h"
 #include "esp_event.h"
-#include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_ip_addr.h"
@@ -15,7 +14,6 @@
 #define TAG "tactile_wifi"
 #define SSID_CAPACITY 33
 #define PASSWORD_CAPACITY 64
-#define URL_CAPACITY 120
 #define WIFI_NVS_NAMESPACE "wifi"
 #define WIFI_NVS_SSID_KEY "ssid"
 #define WIFI_NVS_PASSWORD_KEY "password"
@@ -140,51 +138,6 @@ static void format_ssid(const uint8_t *raw_ssid, size_t ssid_length,
   formatted[output_length] = '\0';
 }
 
-typedef struct {
-  tactile_wifi_http_data_cb_t callback;
-  void *context;
-} http_callback_context_t;
-
-static esp_err_t http_event_adapter(esp_http_client_event_t *event) {
-  if (event->event_id == HTTP_EVENT_ON_DATA && event->data != NULL &&
-      event->data_len > 0) {
-    http_callback_context_t *context = event->user_data;
-    if (context != NULL && context->callback != NULL)
-      context->callback((const char *)event->data, (size_t)event->data_len,
-                        context->context);
-  }
-  return ESP_OK;
-}
-
-esp_err_t tactile_wifi_http_get(const char *url,
-                                tactile_wifi_http_data_cb_t on_data,
-                                void *context, int *status_code) {
-  if (url == NULL || url[0] == '\0')
-    return ESP_ERR_INVALID_ARG;
-  if (!tactile_wifi_is_connected())
-    return ESP_ERR_WIFI_NOT_CONNECT;
-
-  http_callback_context_t callback_context = {
-      .callback = on_data,
-      .context = context,
-  };
-  const esp_http_client_config_t config = {
-      .url = url,
-      .event_handler = http_event_adapter,
-      .user_data = &callback_context,
-      .timeout_ms = 15000,
-  };
-  esp_http_client_handle_t client = esp_http_client_init(&config);
-  if (client == NULL)
-    return ESP_ERR_NO_MEM;
-
-  const esp_err_t result = esp_http_client_perform(client);
-  if (result == ESP_OK && status_code != NULL)
-    *status_code = esp_http_client_get_status_code(client);
-  esp_http_client_cleanup(client);
-  return result;
-}
-
 static void handle_join_command(const char *arguments) {
   if (strcmp(arguments, "?") == 0) {
     if (!initialized) {
@@ -273,48 +226,8 @@ static void handle_reconnect_command(const char *arguments) {
   handle_join_command("");
 }
 
-static void write_http_body(const char *data, size_t length, void *context) {
-  (void)context;
-  // The UART AT protocol is text based; preserve all printable response text.
-  char chunk[128];
-  while (length > 0) {
-    size_t count = length < sizeof(chunk) - 1 ? length : sizeof(chunk) - 1;
-    memcpy(chunk, data, count);
-    chunk[count] = '\0';
-    at_write_unsolicited(chunk);
-    data += count;
-    length -= count;
-  }
-}
-
-static void handle_http_get_command(const char *arguments) {
-  if (arguments[0] == '\0' || strlen(arguments) >= URL_CAPACITY) {
-    at_respond_error("INVALID_HTTP_URL");
-    return;
-  }
-
-  char url[URL_CAPACITY];
-  strcpy(url, arguments);
-  int status_code = 0;
-  at_write_unsolicited("\r\n+HTTPBODY:\r\n");
-  const esp_err_t result =
-      tactile_wifi_http_get(url, write_http_body, NULL, &status_code);
-  if (result != ESP_OK) {
-    at_respond_error("HTTP_GET_FAILED");
-    return;
-  }
-
-  char response[48];
-  snprintf(response, sizeof(response), "\r\n+HTTPSTATUS:%d\r\n", status_code);
-  at_write_unsolicited(response);
-  at_respond_ok();
-}
-
 esp_err_t tactile_wifi_init(void) {
   esp_err_t result = at_register_command("CWJAP", handle_join_command);
-  if (result != ESP_OK)
-    return result;
-  result = at_register_command("HTTPGET", handle_http_get_command);
   if (result != ESP_OK)
     return result;
   result = at_register_command("CWRECONN", handle_reconnect_command);
