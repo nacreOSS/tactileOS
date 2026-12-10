@@ -1,0 +1,205 @@
+#include "wifi.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "at.h"
+#include "esp_event.h"
+#include "esp_http_client.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+
+#define TAG "tactile_wifi"
+#define SSID_CAPACITY 33
+#define PASSWORD_CAPACITY 64
+#define URL_CAPACITY 120
+
+static bool initialized;
+static volatile bool connected;
+
+static void wifi_event_handler(void *argument, esp_event_base_t event_base,
+                               int32_t event_id, void *event_data) {
+  (void)argument;
+  (void)event_data;
+  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+    connected = false;
+  } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+    connected = true;
+  }
+}
+
+esp_err_t tactile_wifi_connect(const char *ssid, const char *password) {
+  if (!initialized || ssid == NULL || password == NULL || ssid[0] == '\0')
+    return ESP_ERR_INVALID_ARG;
+
+  wifi_config_t config = {0};
+  const size_t ssid_length = strnlen(ssid, sizeof(config.sta.ssid) + 1);
+  const size_t password_length = strnlen(password, sizeof(config.sta.password));
+  if (ssid_length > sizeof(config.sta.ssid) ||
+      password_length >= sizeof(config.sta.password))
+    return ESP_ERR_INVALID_SIZE;
+
+  memcpy(config.sta.ssid, ssid, ssid_length);
+  memcpy(config.sta.password, password, password_length + 1);
+  esp_err_t result = esp_wifi_set_config(WIFI_IF_STA, &config);
+  if (result != ESP_OK)
+    return result;
+
+  connected = false;
+  return esp_wifi_connect();
+}
+
+bool tactile_wifi_is_connected(void) { return connected; }
+
+typedef struct {
+  tactile_wifi_http_data_cb_t callback;
+  void *context;
+} http_callback_context_t;
+
+static esp_err_t http_event_adapter(esp_http_client_event_t *event) {
+  if (event->event_id == HTTP_EVENT_ON_DATA && event->data != NULL &&
+      event->data_len > 0) {
+    http_callback_context_t *context = event->user_data;
+    if (context != NULL && context->callback != NULL)
+      context->callback((const char *)event->data, (size_t)event->data_len,
+                        context->context);
+  }
+  return ESP_OK;
+}
+
+esp_err_t tactile_wifi_http_get(const char *url,
+                                tactile_wifi_http_data_cb_t on_data,
+                                void *context, int *status_code) {
+  if (url == NULL || url[0] == '\0')
+    return ESP_ERR_INVALID_ARG;
+  if (!tactile_wifi_is_connected())
+    return ESP_ERR_WIFI_NOT_CONNECT;
+
+  http_callback_context_t callback_context = {
+      .callback = on_data,
+      .context = context,
+  };
+  const esp_http_client_config_t config = {
+      .url = url,
+      .event_handler = http_event_adapter,
+      .user_data = &callback_context,
+      .timeout_ms = 15000,
+  };
+  esp_http_client_handle_t client = esp_http_client_init(&config);
+  if (client == NULL)
+    return ESP_ERR_NO_MEM;
+
+  const esp_err_t result = esp_http_client_perform(client);
+  if (result == ESP_OK && status_code != NULL)
+    *status_code = esp_http_client_get_status_code(client);
+  esp_http_client_cleanup(client);
+  return result;
+}
+
+static void handle_join_command(const char *arguments) {
+  const char *separator = strchr(arguments, ',');
+  if (separator == NULL) {
+    at_respond_error("INVALID_WIFI_CREDENTIALS");
+    return;
+  }
+
+  const size_t ssid_length = (size_t)(separator - arguments);
+  const size_t password_length = strlen(separator + 1);
+  if (ssid_length == 0 || ssid_length >= SSID_CAPACITY ||
+      password_length >= PASSWORD_CAPACITY) {
+    at_respond_error("INVALID_WIFI_CREDENTIALS");
+    return;
+  }
+
+  char ssid[SSID_CAPACITY];
+  char password[PASSWORD_CAPACITY];
+  memcpy(ssid, arguments, ssid_length);
+  ssid[ssid_length] = '\0';
+  memcpy(password, separator + 1, password_length + 1);
+
+  const esp_err_t result = tactile_wifi_connect(ssid, password);
+  if (result == ESP_OK)
+    at_respond_ok();
+  else
+    at_respond_error("WIFI_CONNECT_FAILED");
+}
+
+static void write_http_body(const char *data, size_t length, void *context) {
+  (void)context;
+  // The UART AT protocol is text based; preserve all printable response text.
+  char chunk[128];
+  while (length > 0) {
+    size_t count = length < sizeof(chunk) - 1 ? length : sizeof(chunk) - 1;
+    memcpy(chunk, data, count);
+    chunk[count] = '\0';
+    at_write_unsolicited(chunk);
+    data += count;
+    length -= count;
+  }
+}
+
+static void handle_http_get_command(const char *arguments) {
+  if (arguments[0] == '\0' || strlen(arguments) >= URL_CAPACITY) {
+    at_respond_error("INVALID_HTTP_URL");
+    return;
+  }
+
+  char url[URL_CAPACITY];
+  strcpy(url, arguments);
+  int status_code = 0;
+  at_write_unsolicited("\r\n+HTTPBODY:\r\n");
+  const esp_err_t result =
+      tactile_wifi_http_get(url, write_http_body, NULL, &status_code);
+  if (result != ESP_OK) {
+    at_respond_error("HTTP_GET_FAILED");
+    return;
+  }
+
+  char response[48];
+  snprintf(response, sizeof(response), "\r\n+HTTPSTATUS:%d\r\n", status_code);
+  at_write_unsolicited(response);
+  at_respond_ok();
+}
+
+esp_err_t tactile_wifi_init(void) {
+  esp_err_t result = esp_netif_init();
+  if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
+    return result;
+
+  result = esp_event_loop_create_default();
+  if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
+    return result;
+  if (esp_netif_create_default_wifi_sta() == NULL)
+    return ESP_FAIL;
+
+  const wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
+  result = esp_wifi_init(&wifi_config);
+  if (result != ESP_OK)
+    return result;
+  result = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
+                                      wifi_event_handler, NULL);
+  if (result != ESP_OK)
+    return result;
+  result = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
+                                      wifi_event_handler, NULL);
+  if (result != ESP_OK)
+    return result;
+  result = esp_wifi_set_mode(WIFI_MODE_STA);
+  if (result != ESP_OK)
+    return result;
+  result = esp_wifi_start();
+  if (result != ESP_OK)
+    return result;
+
+  initialized = true;
+  result = at_register_command("CWJAP", handle_join_command);
+  if (result != ESP_OK)
+    return result;
+  result = at_register_command("HTTPGET", handle_http_get_command);
+  if (result != ESP_OK)
+    return result;
+
+  ESP_LOGI(TAG, "Wi-Fi station ready");
+  return ESP_OK;
+}
