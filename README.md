@@ -15,7 +15,10 @@ add device behavior and can register their own AT commands.
 main.c
  ├─ at.c          UART command parser and built-in commands
  ├─ bluetooth.c   shared Bluedroid, security, advertising, and link state
- ├─ wifi.c        shared Wi-Fi station and HTTP GET service
+ ├─ network/
+ │    ├─ wifi.c   station connection and saved credentials
+ │    ├─ http.c   HTTP/S client and AT+HTTPCGET
+ │    └─ mqtt.c   MQTT client and AT+MQTT commands
  └─ applets.c     starts the selected applet
       ├─ hello_keyboard.c  BLE keyboard and AT+TYPE
       ├─ joystick_mouse.c BLE mouse and AT+MOUSE / AT+MOUSELOG
@@ -52,11 +55,22 @@ their parameter values (including Wi-Fi passwords) are not sent back.
 - **Wi-Fi:** `AT+CWJAP=<ssid>,<password>` saves the single credential pair in
   NVS and starts a station connection. Use `AT+CWJAP` or `AT+CWRECONN` later
   (including after reboot) to reconnect with the saved pair. The command
-  returns when the connection attempt starts; use `AT+HTTPGET=<url>` after
+  returns when the connection attempt starts; use `AT+HTTPCGET=<url>` after
   the station has connected. The GET response body is written to UART,
   followed by `+HTTPSTATUS:<code>` and `OK`. `AT+CWJAP?` reports the configured
   SSID, the ESP32 station MAC, and connection state without exposing the
   password.
+- **HTTP/S:** `AT+HTTPCGET=<url>` performs a GET over `http://` or `https://`.
+  HTTPS validates the server certificate against the ESP-IDF certificate
+  bundle and synchronizes the clock with SNTP first when needed.
+- **MQTT:** `AT+MQTTCONNECT=<uri>` connects to an `mqtt://` or `mqtts://`
+  broker. MQTT over TLS verifies the broker certificate and synchronizes the
+  clock first when needed. Then use
+  `AT+MQTTSUB=<topic>[,<qos>]`, `AT+MQTTPUB=<topic>,<payload>`,
+  `AT+MQTTUNSUB=<topic>`, and `AT+MQTTDISCONNECT`. `AT+MQTT?` reports
+  connection state; received messages and connection changes are reported
+  unsolicited on UART. Broker credentials can be included in the URI. Applets
+  can use the APIs in `network/http.h` and `network/mqtt.h`.
 
 - **Hello keyboard:** Pair with `tactileOS Keyboard`, then send
   `AT+TYPE=5000[,text]` over UART0 to type after a delay.
