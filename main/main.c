@@ -6,6 +6,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "wifi.h"
 
 #define TAG "tactileOS"
 
@@ -56,7 +57,10 @@ void app_main(void) {
   init_gpio_outputs();
   init_uart();
   at_init();
-  esp_err_t result = tactile_bluetooth_init();
+  esp_err_t result = tactile_wifi_init();
+  if (result == ESP_OK) {
+    result = tactile_bluetooth_init();
+  }
   if (result == ESP_OK) {
     result = tactile_applets_start();
   }

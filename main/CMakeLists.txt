@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "at.c" "at/io.c" "at/registry.c" "at/dispatch.c"
+    SRCS "main.c" "wifi.c" "at.c" "at/io.c" "at/registry.c" "at/dispatch.c"
          "at/gpio_command.c" "at/info.c" "applets.c" "bluetooth.c"
          "bluetooth/init.c" "bluetooth/security.c"
          "bluetooth/advertising.c" "bluetooth/connection.c"
@@ -9,5 +9,5 @@ idf_component_register(
     INCLUDE_DIRS "." "applets"
     REQUIRES app_update bt efuse esp_adc esp_app_format esp_driver_uart
             esp_driver_gpio esp_event esp_hid esp_hw_support esp_psram
-            esp_system esp_timer heap nvs_flash spi_flash
+            esp_http_client esp_netif esp_system esp_timer esp_wifi heap nvs_flash spi_flash
 )
