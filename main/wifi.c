@@ -8,6 +8,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_ip_addr.h"
 #include "esp_wifi.h"
 
 #define TAG "tactile_wifi"
@@ -21,11 +22,25 @@ static volatile bool connected;
 static void wifi_event_handler(void *argument, esp_event_base_t event_base,
                                int32_t event_id, void *event_data) {
   (void)argument;
-  (void)event_data;
-  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+  if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
+    at_write_unsolicited("\r\n+WIFI:ASSOCIATED\r\n");
+  } else if (event_base == WIFI_EVENT &&
+             event_id == WIFI_EVENT_STA_DISCONNECTED) {
     connected = false;
+    const wifi_event_sta_disconnected_t *event = event_data;
+    char message[64];
+    snprintf(message, sizeof(message), "\r\n+WIFI:DISCONNECTED,REASON:%u\r\n",
+             (unsigned)(event != NULL ? event->reason : 0));
+    at_write_unsolicited(message);
   } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
     connected = true;
+    const ip_event_got_ip_t *event = event_data;
+    if (event != NULL) {
+      char message[64];
+      snprintf(message, sizeof(message), "\r\n+WIFI:CONNECTED," IPSTR "\r\n",
+               IP2STR(&event->ip_info.ip));
+      at_write_unsolicited(message);
+    }
   }
 }
 
@@ -42,6 +57,9 @@ esp_err_t tactile_wifi_connect(const char *ssid, const char *password) {
 
   memcpy(config.sta.ssid, ssid, ssid_length);
   memcpy(config.sta.password, password, password_length + 1);
+  config.sta.threshold.authmode = password_length == 0
+                                      ? WIFI_AUTH_OPEN
+                                      : WIFI_AUTH_WPA2_PSK;
   esp_err_t result = esp_wifi_set_config(WIFI_IF_STA, &config);
   if (result != ESP_OK)
     return result;
@@ -119,10 +137,16 @@ static void handle_join_command(const char *arguments) {
   memcpy(password, separator + 1, password_length + 1);
 
   const esp_err_t result = tactile_wifi_connect(ssid, password);
-  if (result == ESP_OK)
+  if (result == ESP_OK) {
+    at_write_unsolicited("\r\n+WIFI:CONNECTING\r\n");
     at_respond_ok();
-  else
+  } else {
+    char message[64];
+    snprintf(message, sizeof(message), "\r\n+WIFI:CONNECT_REQUEST_FAILED:%s\r\n",
+             esp_err_to_name(result));
+    at_write_unsolicited(message);
     at_respond_error("WIFI_CONNECT_FAILED");
+  }
 }
 
 static void write_http_body(const char *data, size_t length, void *context) {
