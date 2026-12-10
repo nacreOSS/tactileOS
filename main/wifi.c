@@ -163,7 +163,14 @@ static void handle_http_get_command(const char *arguments) {
 }
 
 esp_err_t tactile_wifi_init(void) {
-  esp_err_t result = esp_netif_init();
+  esp_err_t result = at_register_command("CWJAP", handle_join_command);
+  if (result != ESP_OK)
+    return result;
+  result = at_register_command("HTTPGET", handle_http_get_command);
+  if (result != ESP_OK)
+    return result;
+
+  result = esp_netif_init();
   if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
     return result;
 
@@ -193,13 +200,6 @@ esp_err_t tactile_wifi_init(void) {
     return result;
 
   initialized = true;
-  result = at_register_command("CWJAP", handle_join_command);
-  if (result != ESP_OK)
-    return result;
-  result = at_register_command("HTTPGET", handle_http_get_command);
-  if (result != ESP_OK)
-    return result;
-
   ESP_LOGI(TAG, "Wi-Fi station ready");
   return ESP_OK;
 }

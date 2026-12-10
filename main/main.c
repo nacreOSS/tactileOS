@@ -57,11 +57,13 @@ void app_main(void) {
   init_gpio_outputs();
   init_uart();
   at_init();
-  esp_err_t result = tactile_wifi_init();
+  esp_err_t result = tactile_bluetooth_init();
   if (result == ESP_OK) {
-    result = tactile_bluetooth_init();
-  }
-  if (result == ESP_OK) {
+    const esp_err_t wifi_result = tactile_wifi_init();
+    if (wifi_result != ESP_OK) {
+      ESP_LOGE(TAG, "Wi-Fi initialization failed: %s",
+               esp_err_to_name(wifi_result));
+    }
     result = tactile_applets_start();
   }
   if (result != ESP_OK) {
