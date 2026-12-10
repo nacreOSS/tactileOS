@@ -54,8 +54,9 @@ their parameter values (including Wi-Fi passwords) are not sent back.
   (including after reboot) to reconnect with the saved pair. The command
   returns when the connection attempt starts; use `AT+HTTPGET=<url>` after
   the station has connected. The GET response body is written to UART,
-  followed by `+HTTPSTATUS:<code>` and `OK`. `AT+CWJAP?` reports connection
-  state without exposing credentials.
+  followed by `+HTTPSTATUS:<code>` and `OK`. `AT+CWJAP?` reports the configured
+  SSID, the ESP32 station MAC, and connection state without exposing the
+  password.
 
 - **Hello keyboard:** Pair with `tactileOS Keyboard`, then send
   `AT+TYPE=5000[,text]` over UART0 to type after a delay.
