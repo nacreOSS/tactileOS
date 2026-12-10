@@ -9,6 +9,8 @@
 #define UART_PORT UART_NUM_0
 #define COMMAND_CAPACITY 128
 
+static bool echo_enabled = true;
+
 static bool equals_ignore_case(const char *left, const char *right) {
   while (*left && *right) {
     if (toupper((unsigned char)*left) != toupper((unsigned char)*right))
@@ -23,15 +25,39 @@ void at_dispatch_command(const char *input) {
   char command[COMMAND_CAPACITY];
   const size_t length = strlen(input);
   const char *input_equals = strchr(input, '=');
+  const bool query = input_equals == NULL && length > 0 &&
+                     input[length - 1] == '?';
   const size_t command_name_length =
-      input_equals != NULL ? (size_t)(input_equals - input) : length;
+      input_equals != NULL ? (size_t)(input_equals - input)
+                           : (query ? length - 1 : length);
   for (size_t i = 0; i < command_name_length; ++i)
     command[i] = (char)toupper((unsigned char)input[i]);
   memcpy(command + command_name_length, input + command_name_length,
          length - command_name_length + 1);
 
-  at_write_text(input);
+  if (echo_enabled) {
+    const size_t echo_length =
+        input_equals != NULL ? (size_t)(input_equals - input) + 1 : length;
+    char echo[COMMAND_CAPACITY];
+    memcpy(echo, input, echo_length);
+    echo[echo_length] = '\0';
+    at_write_text(echo);
+  }
+
   if (equals_ignore_case(command, "AT")) {
+    at_respond_ok();
+  } else if (equals_ignore_case(command, "AT+ECHO?")) {
+    at_write_text(echo_enabled ? "\r\n+ECHO:1\r\n" : "\r\n+ECHO:0\r\n");
+    at_respond_ok();
+  } else if (strncmp(command, "AT+ECHO=", 8) == 0) {
+    if (strcmp(input + 8, "0") == 0)
+      echo_enabled = false;
+    else if (strcmp(input + 8, "1") == 0)
+      echo_enabled = true;
+    else {
+      at_respond_error("INVALID_ECHO_ARGUMENT");
+      return;
+    }
     at_respond_ok();
   } else if (equals_ignore_case(command, "AT+GMR")) {
     at_print_module_info();
@@ -45,9 +71,10 @@ void at_dispatch_command(const char *input) {
 
     // maybe an applet registered smth. so dispatch for that.
     const char *name = command + 3;
-    const char *equals = strchr(name, '=');
-    const size_t name_length = equals ? (size_t)(equals - name) : strlen(name);
-    const char *arguments = input_equals != NULL ? input_equals + 1 : "";
+    const size_t name_length = command_name_length - 3;
+    const char *arguments = query ? "?"
+                                  : (input_equals != NULL ? input_equals + 1
+                                                          : "");
 
     if (!at_registry_dispatch(name, name_length, arguments))
       at_report_error("UNKNOWN_COMMAND");

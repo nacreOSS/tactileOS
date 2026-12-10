@@ -183,7 +183,11 @@ static void mouse_task(void *argument) {
 }
 
 static void handle_mouse_command(const char *arguments) {
-  if (strcmp(arguments, "0") == 0) {
+  if (strcmp(arguments, "?") == 0) {
+    at_write_unsolicited(mouse_enabled ? "\r\n+MOUSE:1\r\n"
+                                       : "\r\n+MOUSE:0\r\n");
+    at_respond_ok();
+  } else if (strcmp(arguments, "0") == 0) {
     mouse_enabled = false;
     send_mouse_report(false, 0, 0);
     at_respond_ok();
@@ -196,7 +200,11 @@ static void handle_mouse_command(const char *arguments) {
 }
 
 static void handle_mouse_log_command(const char *arguments) {
-  if (strcmp(arguments, "0") == 0) {
+  if (strcmp(arguments, "?") == 0) {
+    at_write_unsolicited(mouse_log_enabled ? "\r\n+MOUSELOG:1\r\n"
+                                           : "\r\n+MOUSELOG:0\r\n");
+    at_respond_ok();
+  } else if (strcmp(arguments, "0") == 0) {
     mouse_log_enabled = false;
     at_respond_ok();
   } else if (strcmp(arguments, "1") == 0) {

@@ -162,6 +162,13 @@ esp_err_t tactile_wifi_http_get(const char *url,
 }
 
 static void handle_join_command(const char *arguments) {
+  if (strcmp(arguments, "?") == 0) {
+    at_write_unsolicited(connected ? "\r\n+CWJAP:CONNECTED\r\n"
+                                   : "\r\n+CWJAP:DISCONNECTED\r\n");
+    at_respond_ok();
+    return;
+  }
+
   if (arguments[0] == '\0') {
     const esp_err_t result = tactile_wifi_reconnect();
     if (result == ESP_OK) {
