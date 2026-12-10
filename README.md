@@ -44,9 +44,11 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 ## Example applets
 
-- **Wi-Fi:** `AT+CWJAP=<ssid>,<password>` starts a station connection. The
-  command returns when the connection attempt starts; use `AT+HTTPGET=<url>`
-  after the station has connected. The GET response body is written to UART,
+- **Wi-Fi:** `AT+CWJAP=<ssid>,<password>` saves the single credential pair in
+  NVS and starts a station connection. Use `AT+CWJAP` or `AT+CWRECONN` later
+  (including after reboot) to reconnect with the saved pair. The command
+  returns when the connection attempt starts; use `AT+HTTPGET=<url>` after
+  the station has connected. The GET response body is written to UART,
   followed by `+HTTPSTATUS:<code>` and `OK`.
 
 - **Hello keyboard:** Pair with `tactileOS Keyboard`, then send
