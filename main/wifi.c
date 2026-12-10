@@ -116,6 +116,30 @@ esp_err_t tactile_wifi_reconnect(void) {
 
 bool tactile_wifi_is_connected(void) { return connected; }
 
+static void format_ssid(const uint8_t *raw_ssid, size_t ssid_length,
+                        char *formatted, size_t capacity) {
+  size_t output_length = 0;
+  for (size_t i = 0; i < ssid_length && raw_ssid[i] != '\0'; ++i) {
+    const unsigned char character = raw_ssid[i];
+    if (character >= 0x20 && character <= 0x7e && character != '"' &&
+        character != '\\') {
+      if (output_length + 1 >= capacity)
+        break;
+      formatted[output_length++] = (char)character;
+    } else if (character == '"' || character == '\\') {
+      if (output_length + 2 >= capacity)
+        break;
+      formatted[output_length++] = '\\';
+      formatted[output_length++] = (char)character;
+    } else {
+      if (output_length + 1 >= capacity)
+        break;
+      formatted[output_length++] = '?';
+    }
+  }
+  formatted[output_length] = '\0';
+}
+
 typedef struct {
   tactile_wifi_http_data_cb_t callback;
   void *context;
@@ -163,8 +187,28 @@ esp_err_t tactile_wifi_http_get(const char *url,
 
 static void handle_join_command(const char *arguments) {
   if (strcmp(arguments, "?") == 0) {
-    at_write_unsolicited(connected ? "\r\n+CWJAP:CONNECTED\r\n"
-                                   : "\r\n+CWJAP:DISCONNECTED\r\n");
+    if (!initialized) {
+      at_respond_error("WIFI_NOT_INITIALIZED");
+      return;
+    }
+
+    wifi_config_t config = {0};
+    uint8_t mac[6];
+    if (esp_wifi_get_config(WIFI_IF_STA, &config) != ESP_OK ||
+        esp_wifi_get_mac(WIFI_IF_STA, mac) != ESP_OK) {
+      at_respond_error("WIFI_INFO_UNAVAILABLE");
+      return;
+    }
+
+    char formatted_ssid[sizeof(config.sta.ssid) * 2 + 1];
+    format_ssid(config.sta.ssid, sizeof(config.sta.ssid), formatted_ssid,
+                sizeof(formatted_ssid));
+    char response[160];
+    snprintf(response, sizeof(response),
+             "\r\n+CWJAP:\"%s\",STA_MAC:%02X:%02X:%02X:%02X:%02X:%02X,%s\r\n",
+             formatted_ssid, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
+             connected ? "CONNECTED" : "DISCONNECTED");
+    at_write_unsolicited(response);
     at_respond_ok();
     return;
   }
