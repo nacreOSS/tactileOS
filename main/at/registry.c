@@ -3,7 +3,7 @@
 #include <ctype.h>
 #include <string.h>
 
-#define MAX_EXTENSION_COMMANDS 8
+#define MAX_EXTENSION_COMMANDS 16
 #define COMMAND_NAME_CAPACITY 16
 
 typedef struct {

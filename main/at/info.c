@@ -38,6 +38,24 @@ static void write_mac(const char *label, const uint8_t mac[6]) {
              mac[2], mac[3], mac[4], mac[5]);
 }
 
+static void write_size(const char *label, uint64_t bytes) {
+  static const char *const units[] = {"B", "KiB", "MiB", "GiB"};
+  uint64_t divisor = 1;
+  size_t unit_index = 0;
+  while (unit_index + 1 < sizeof(units) / sizeof(units[0]) &&
+         bytes / divisor >= 1024) {
+    divisor *= 1024;
+    ++unit_index;
+  }
+  const uint64_t whole = bytes / divisor;
+  const uint64_t tenth = (bytes % divisor) * 10 / divisor;
+  if (tenth == 0)
+    write_info("%s: %" PRIu64 " %s\r\n", label, whole, units[unit_index]);
+  else
+    write_info("%s: %" PRIu64 ".%" PRIu64 " %s\r\n", label, whole, tenth,
+               units[unit_index]);
+}
+
 static const char *reset_reason_name(esp_reset_reason_t reason) {
   switch (reason) {
   case ESP_RST_POWERON:
@@ -91,36 +109,35 @@ void at_print_module_info(void) {
 
   uint32_t flash_size = 0;
   if (esp_flash_get_size(NULL, &flash_size) == ESP_OK)
-    write_info("Flash: %" PRIu32 " bytes\r\n", flash_size);
+    write_size("Flash", flash_size);
   else
     at_write_text("Flash: unavailable\r\n");
 
 #if CONFIG_SPIRAM
-  write_info("PSRAM: %" PRIu32 " bytes\r\n", (uint32_t)esp_psram_get_size());
+  write_size("PSRAM", esp_psram_get_size());
 #else
   at_write_text("PSRAM: not configured\r\n");
 #endif
 
   const esp_app_desc_t *app = esp_app_get_description();
   const esp_partition_t *running = esp_ota_get_running_partition();
-  const esp_partition_t *boot = esp_ota_get_boot_partition();
   write_info("Firmware: %s (%s)\r\n", app->project_name, app->version);
-  write_info("Partition: running %s, boot %s\r\n",
-             running ? running->label : "unavailable",
-             boot ? boot->label : "unavailable");
+  write_info("Running partition: %s\r\n",
+             running ? running->label : "unavailable");
 
   const esp_reset_reason_t reset_reason = esp_reset_reason();
   const uint32_t wakeup_causes = esp_sleep_get_wakeup_causes();
-  write_info("Reset: %s (%d), wakeup causes 0x%08" PRIx32 ", uptime %" PRId64
-             " s\r\n",
+  const int64_t uptime_seconds = esp_timer_get_time() / INT64_C(1000000);
+  write_info("Reset: %s (%d), wakeup causes 0x%08" PRIx32 ", uptime %02" PRId64
+             ":%02" PRId64 " (MM:SS)\r\n",
              reset_reason_name(reset_reason), (int)reset_reason, wakeup_causes,
-             esp_timer_get_time() / INT64_C(1000000));
+             uptime_seconds / 60, uptime_seconds % 60);
 
-  write_info("CPU: %" PRIu32 " MHz, free heap %" PRIu32
-             " bytes (minimum %" PRIu32 "), 8-bit heap %" PRIu32 "\r\n",
-             (uint32_t)(esp_clk_cpu_freq() / 1000000), esp_get_free_heap_size(),
-             esp_get_minimum_free_heap_size(),
-             heap_caps_get_free_size(MALLOC_CAP_8BIT));
+  write_info("CPU: %" PRIu32 " MHz\r\n",
+             (uint32_t)(esp_clk_cpu_freq() / 1000000));
+  write_size("Free heap", esp_get_free_heap_size());
+  write_size("Minimum free heap", esp_get_minimum_free_heap_size());
+  write_size("8-bit heap", heap_caps_get_free_size(MALLOC_CAP_8BIT));
   write_info("Tasks: %u, current task stack high-water mark %u bytes\r\n",
              (unsigned)uxTaskGetNumberOfTasks(),
              (unsigned)uxTaskGetStackHighWaterMark(NULL));

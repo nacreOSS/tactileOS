@@ -2,8 +2,10 @@
 
 #include <errno.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "at.h"
 #include "driver/gpio.h"
@@ -34,6 +36,12 @@ static void wake_led_task(void) {
 }
 
 static void handle_led_command(const char *arguments) {
+  if (strcmp(arguments, "?") == 0) {
+    at_write_unsolicited(led_enabled ? "\r\n+LED:1\r\n" : "\r\n+LED:0\r\n");
+    at_respond_ok();
+    return;
+  }
+
   if (arguments[0] == '0' && arguments[1] == '\0')
     led_enabled = false;
   else if (arguments[0] == '1' && arguments[1] == '\0')
@@ -48,6 +56,15 @@ static void handle_led_command(const char *arguments) {
 }
 
 static void handle_led_delay_command(const char *arguments) {
+  if (strcmp(arguments, "?") == 0) {
+    char response[48];
+    snprintf(response, sizeof(response), "\r\n+LEDDELAY:%lu\r\n",
+             (unsigned long)led_delay_ms);
+    at_write_unsolicited(response);
+    at_respond_ok();
+    return;
+  }
+
   if (arguments[0] == '\0') {
     at_respond_error("INVALID_LED_DELAY");
     return;
