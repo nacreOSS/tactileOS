@@ -7,7 +7,7 @@ idf_component_register(
          "bluetooth/advertising.c" "bluetooth/connection.c"
          "bluetooth/gap.c" "bluetooth/gatts.c"
          "applets/hello_keyboard.c" "applets/joystick_mouse.c"
-         "applets/led_blinker.c" "applets/numpad.c"
+         "applets/led_blinker.c" "applets/numpad.c" "applets/mqtt_led.c"
     INCLUDE_DIRS "." "applets" "network"
     REQUIRES app_update bt efuse esp_adc esp_app_format esp_driver_uart
             esp_driver_gpio esp_event esp_hid esp_hw_support esp_psram

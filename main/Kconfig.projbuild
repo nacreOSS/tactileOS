@@ -16,6 +16,9 @@ config TACTILEOS_APPLET_LED_BLINKER
 config TACTILEOS_APPLET_NUMPAD
     bool "Numpad"
 
+config TACTILEOS_APPLET_MQTT_LED
+    bool "MQTT LED"
+
 endchoice
 
 endmenu

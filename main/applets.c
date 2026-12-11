@@ -16,6 +16,9 @@
 #elif CONFIG_TACTILEOS_APPLET_NUMPAD
 #include "applets/numpad.h"
 #define STARTUP_APPLET numpad_applet
+#elif CONFIG_TACTILEOS_APPLET_MQTT_LED
+#include "applets/mqtt_led.h"
+#define STARTUP_APPLET mqtt_led_applet
 #else
 #error "Select a tactileOS startup applet"
 #endif
