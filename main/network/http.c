@@ -8,15 +8,30 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "internal.h"
 #include "wifi.h"
 
 #define HTTP_URL_CAPACITY 120
+#define HTTP_TASK_STACK_SIZE 12288
 
 typedef struct {
   tactile_http_data_cb_t on_data;
   void *context;
 } http_callback_context_t;
+
+typedef struct {
+  const char *url;
+  tactile_http_data_cb_t on_data;
+  void *context;
+  int *status_code;
+  esp_err_t result;
+  SemaphoreHandle_t done;
+} http_request_t;
+
+static SemaphoreHandle_t request_mutex;
 
 static bool starts_with_ignore_case(const char *value, const char *prefix) {
   while (*prefix != '\0') {
@@ -39,8 +54,9 @@ static esp_err_t http_event_handler(esp_http_client_event_t *event) {
   return ESP_OK;
 }
 
-esp_err_t tactile_http_get(const char *url, tactile_http_data_cb_t on_data,
-                           void *context, int *status_code) {
+static esp_err_t perform_http_get(const char *url,
+                                  tactile_http_data_cb_t on_data,
+                                  void *context, int *status_code) {
   if (url == NULL || url[0] == '\0')
     return ESP_ERR_INVALID_ARG;
   const bool secure = starts_with_ignore_case(url, "https://");
@@ -74,6 +90,50 @@ esp_err_t tactile_http_get(const char *url, tactile_http_data_cb_t on_data,
     *status_code = esp_http_client_get_status_code(client);
   esp_http_client_cleanup(client);
   return result;
+}
+
+static void http_request_task(void *argument) {
+  http_request_t *request = argument;
+  request->result = perform_http_get(request->url, request->on_data,
+                                     request->context, request->status_code);
+  xSemaphoreGive(request->done);
+  vTaskDelete(NULL);
+}
+
+esp_err_t tactile_http_get(const char *url, tactile_http_data_cb_t on_data,
+                           void *context, int *status_code) {
+  if (url == NULL || url[0] == '\0')
+    return ESP_ERR_INVALID_ARG;
+  if (request_mutex == NULL)
+    return ESP_ERR_INVALID_STATE;
+
+  if (xSemaphoreTake(request_mutex, portMAX_DELAY) != pdTRUE)
+    return ESP_FAIL;
+
+  http_request_t request = {
+      .url = url,
+      .on_data = on_data,
+      .context = context,
+      .status_code = status_code,
+      .result = ESP_FAIL,
+      .done = xSemaphoreCreateBinary(),
+  };
+  if (request.done == NULL) {
+    xSemaphoreGive(request_mutex);
+    return ESP_ERR_NO_MEM;
+  }
+
+  if (xTaskCreate(http_request_task, "http_request", HTTP_TASK_STACK_SIZE,
+                  &request, 5, NULL) != pdPASS) {
+    vSemaphoreDelete(request.done);
+    xSemaphoreGive(request_mutex);
+    return ESP_ERR_NO_MEM;
+  }
+
+  xSemaphoreTake(request.done, portMAX_DELAY);
+  vSemaphoreDelete(request.done);
+  xSemaphoreGive(request_mutex);
+  return request.result;
 }
 
 static void write_http_body(const char *data, size_t length, void *context) {
@@ -123,5 +183,10 @@ static void handle_http_get_command(const char *arguments) {
 }
 
 esp_err_t tactile_http_init(void) {
+  if (request_mutex == NULL) {
+    request_mutex = xSemaphoreCreateMutex();
+    if (request_mutex == NULL)
+      return ESP_ERR_NO_MEM;
+  }
   return at_register_command("HTTPCGET", handle_http_get_command);
 }
