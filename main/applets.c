@@ -19,6 +19,9 @@
 #elif CONFIG_TACTILEOS_APPLET_MQTT_LED
 #include "applets/mqtt_led.h"
 #define STARTUP_APPLET mqtt_led_applet
+#elif CONFIG_TACTILEOS_APPLET_MQTT_RGB
+#include "applets/mqtt_rgb.h"
+#define STARTUP_APPLET mqtt_rgb_applet
 #else
 #error "Select a tactileOS startup applet"
 #endif

@@ -19,6 +19,9 @@ config TACTILEOS_APPLET_NUMPAD
 config TACTILEOS_APPLET_MQTT_LED
     bool "MQTT LED"
 
+config TACTILEOS_APPLET_MQTT_RGB
+    bool "MQTT RGB LED"
+
 endchoice
 
 endmenu
