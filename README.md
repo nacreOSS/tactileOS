@@ -5,7 +5,7 @@ tactileOS
 An OS for the ESP32. Very early stages.
 </p>
 
-ESP-IDF firmware for the ESP32-WROOM.
+ESP-IDF firmware for the ESP32.
 
 ## Documentation
 
