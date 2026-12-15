@@ -5,8 +5,7 @@ on:
     branches:
       - main
     paths:
-      - docs
-      - .gitmodules
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -19,29 +18,27 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check out docs submodule
+      - name: Push docs to the wiki
         env:
           WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
         run: |
+          set -euo pipefail
           if [ -z "$WIKI_TOKEN" ]; then
             echo "WIKI_TOKEN secret is required to push to the wiki repository." >&2
             exit 1
           fi
-          git config submodule.docs.url "https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
-          git submodule update --init docs
 
-      - name: Fast-forward wiki master
-        working-directory: docs
-        env:
-          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN }}
-        run: |
-          git remote set-url origin "https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
-          git fetch origin master
-          if git merge-base --is-ancestor HEAD origin/master; then
-            echo "Wiki already contains the docs commit."
-          elif git merge-base --is-ancestor origin/master HEAD; then
-            git push origin HEAD:master
+          wiki_dir="$RUNNER_TEMP/tactileos-wiki"
+          wiki_url="https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+          git clone "$wiki_url" "$wiki_dir"
+          rsync -a --delete --exclude='.git/' docs/ "$wiki_dir/"
+
+          git -C "$wiki_dir" config user.name "github-actions[bot]"
+          git -C "$wiki_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$wiki_dir" add --all
+          if git -C "$wiki_dir" diff --cached --quiet; then
+            echo "Wiki is already up to date."
           else
-            echo "Docs commit and wiki master have diverged; refusing to overwrite wiki history." >&2
-            exit 1
+            git -C "$wiki_dir" commit -m "docs: sync from ${GITHUB_SHA}"
+            git -C "$wiki_dir" push origin HEAD:master
           fi
